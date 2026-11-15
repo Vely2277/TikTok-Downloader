@@ -146,9 +146,19 @@
         </div>
         <button id="batch-submit" class="button flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 font-bold" type="submit">
           <span id="batch-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-green-950 border-t-transparent"></span>
-          <span id="batch-submit-label">Start batch transfer</span>
+          <span id="batch-submit-label">Review detected links</span>
         </button>
       </form>
+
+      <div id="batch-confirmation" class="mt-6 hidden rounded-2xl border border-green-400/30 bg-green-400/10 p-5">
+        <p class="font-mono text-[10px] uppercase tracking-[.2em] text-green-300/70">link scan complete</p>
+        <p id="confirmation-count" class="mt-2 text-2xl font-bold text-green-50"></p>
+        <p class="mt-2 text-sm text-green-100/60">Please confirm this count before the batch transfer begins.</p>
+        <div class="mt-5 grid gap-3 sm:grid-cols-2">
+          <button id="confirmation-back" class="rounded-xl border border-green-400/30 px-4 py-3 font-semibold text-green-200 transition hover:bg-green-400/10" type="button">Go back and edit</button>
+          <button id="confirmation-continue" class="button rounded-xl px-4 py-3 font-bold" type="button">Continue to batch</button>
+        </div>
+      </div>
 
       <div id="batch-progress" class="mt-6 hidden rounded-2xl border border-green-500/20 bg-black/25 p-5">
         <div class="flex items-center justify-between font-mono text-sm">
@@ -225,8 +235,17 @@
     };
     const batchLinks = document.querySelector("#batch-links");
     const linkCount = document.querySelector("#link-count");
+    const confirmation = document.querySelector("#batch-confirmation");
+    const confirmationCount = document.querySelector("#confirmation-count");
+    const confirmationBack = document.querySelector("#confirmation-back");
+    const confirmationContinue = document.querySelector("#confirmation-continue");
     const splitLinks = (value) => [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
-    batchLinks.addEventListener("input", () => { const count = splitLinks(batchLinks.value).length; linkCount.textContent = `${count} link${count === 1 ? "" : "s"} detected${count > 10 ? " — maximum is 10" : ""}`; });
+    const updateLinkCount = () => {
+      const count = splitLinks(batchLinks.value).length;
+      linkCount.textContent = `${count} link${count === 1 ? "" : "s"} detected${count > 10 ? " — maximum is 10" : ""}`;
+    };
+    batchLinks.addEventListener("input", updateLinkCount);
+    confirmationBack.onclick = () => { confirmation.classList.add("hidden"); batchForm.classList.remove("hidden"); batchLinks.focus(); };
     document.querySelector("#batch-format").addEventListener("change", (event) => { document.querySelector("#batch-resolution").disabled = event.target.value === "mp3"; });
     const progress = document.querySelector("#batch-progress");
     const status = document.querySelector("#batch-status");
@@ -237,16 +256,38 @@
     const download = document.querySelector("#batch-download");
     batchForm.onsubmit = async (event) => {
       event.preventDefault(); const links = splitLinks(batchLinks.value);
-      if (!links.length || links.length > 10) { result.textContent = "Enter between 1 and 10 links."; progress.classList.remove("hidden"); return; }
+      if (!links.length || links.length > 10) {
+        result.textContent = "Enter between 1 and 10 links.";
+        result.className = "mt-3 text-sm text-red-300";
+        progress.classList.remove("hidden");
+        return;
+      }
+      confirmationCount.textContent = `${links.length} link${links.length === 1 ? "" : "s"} detected`;
+      batchForm.classList.add("hidden");
+      confirmation.classList.remove("hidden");
+    };
+    confirmationContinue.onclick = async () => {
+      const links = splitLinks(batchLinks.value);
+      if (!links.length || links.length > 10) {
+        confirmation.classList.add("hidden");
+        batchForm.classList.remove("hidden");
+        updateLinkCount();
+        return;
+      }
       const submit = document.querySelector("#batch-submit"); submit.disabled = true; document.querySelector("#batch-spinner").classList.remove("hidden"); document.querySelector("#batch-submit-label").textContent = "Starting...";
-      progress.classList.remove("hidden"); download.classList.add("hidden");
+      confirmationContinue.disabled = true; confirmationBack.disabled = true;
+      confirmation.classList.add("hidden"); progress.classList.remove("hidden"); download.classList.add("hidden");
       try {
         const resolution = document.querySelector("#batch-resolution").value;
         const response = await fetch("/api/batch", {method:"POST", headers:{"Content-Type":"application/json","X-Admin-Password":adminPassword.value}, body:JSON.stringify({links:batchLinks.value, project_name:document.querySelector("#project-name").value, format:document.querySelector("#batch-format").value, resolution:resolution ? Number(resolution) : null})});
         const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not start batch.");
         await poll(data.job_id);
       } catch (error) { status.textContent = "Batch could not start"; result.textContent = error.message; result.className = "mt-3 text-sm text-red-300"; }
-      finally { submit.disabled = false; document.querySelector("#batch-spinner").classList.add("hidden"); document.querySelector("#batch-submit-label").textContent = "Start batch transfer"; }
+      finally {
+        submit.disabled = false; confirmationContinue.disabled = false; confirmationBack.disabled = false;
+        document.querySelector("#batch-spinner").classList.add("hidden");
+        document.querySelector("#batch-submit-label").textContent = "Review detected links";
+      }
     };
     async function poll(jobId) {
       while (true) {
