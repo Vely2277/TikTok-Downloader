@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emmy // Admin Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <style>
+    :root { --void: #020604; --line: rgba(74,222,128,.2); --green: #4ade80; }
+    * { box-sizing: border-box; }
+    body {
+      background: radial-gradient(circle at 50% -20%, rgba(34,197,94,.14), transparent 34rem), #020604;
+      color: #dcfce7;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    body::before {
+      background-image: linear-gradient(rgba(34,197,94,.065) 1px, transparent 1px), linear-gradient(90deg, rgba(34,197,94,.065) 1px, transparent 1px);
+      background-size: 46px 46px;
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: fixed;
+    }
+    body::after {
+      animation: scan 8s linear infinite;
+      background: linear-gradient(transparent, rgba(74,222,128,.1), transparent);
+      content: "";
+      height: 22vh;
+      left: 0;
+      position: fixed;
+      right: 0;
+      top: -22vh;
+      z-index: 20;
+    }
+    #matrix-canvas { inset: 0; opacity: .43; pointer-events: none; position: fixed; }
+    @keyframes scan { to { transform: translateY(560vh); } }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(74,222,128,0); opacity: 1; } }
+    .glass {
+      background: linear-gradient(145deg, rgba(8,33,19,.86), rgba(2,13,8,.93));
+      border: 1px solid rgba(74,222,128,.25);
+      box-shadow: 0 25px 90px rgba(0,0,0,.4), inset 0 1px rgba(255,255,255,.04);
+      position: relative;
+    }
+    .glass::before {
+      background: linear-gradient(90deg, #4ade80, transparent);
+      content: "";
+      height: 1px;
+      left: 12%;
+      position: absolute;
+      top: -1px;
+      width: 28%;
+    }
+    .brand {
+      align-items: center;
+      background: linear-gradient(145deg, #86efac, #16a34a);
+      border: 1px solid rgba(187,247,208,.75);
+      box-shadow: 0 0 25px rgba(74,222,128,.25);
+      display: flex;
+      height: 42px;
+      justify-content: center;
+      width: 42px;
+    }
+    .dot { animation: pulse 2s infinite; background: #4ade80; border-radius: 999px; height: 7px; width: 7px; }
+    .field {
+      background: rgba(0,0,0,.3);
+      border: 1px solid rgba(134,239,172,.2);
+      color: #dcfce7;
+      outline: none;
+      transition: .2s ease;
+    }
+    .field:focus { border-color: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.1), 0 0 24px rgba(74,222,128,.08); }
+    .button {
+      background: linear-gradient(100deg, #4ade80, #86efac);
+      color: #052e16;
+      position: relative;
+      overflow: hidden;
+    }
+    .button:hover { box-shadow: 0 0 28px rgba(74,222,128,.22); }
+    .button:disabled { cursor: not-allowed; opacity: .55; }
+    .terminal {
+      background: rgba(0,0,0,.25);
+      border: 1px solid rgba(74,222,128,.18);
+      color: rgba(187,247,208,.6);
+      font: 11px/1.9 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    @media (prefers-reduced-motion: reduce) { body::after, .dot { animation: none; } }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+  <main class="relative z-10 mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+    <nav class="mb-12 flex items-center justify-between border-b border-green-500/20 pb-5">
+      <a href="/" class="flex items-center gap-3">
+        <span class="brand rounded-xl text-lg font-extrabold text-green-950">E</span>
+        <span class="font-bold tracking-tight text-green-50">Emmy <span class="font-mono text-green-400/60">// ADMIN</span></span>
+      </a>
+      <a href="/" class="text-sm text-green-300/70 transition hover:text-green-200">← Public page</a>
+    </nav>
+    <header class="mb-8">
+      <p class="font-mono text-xs uppercase tracking-[.25em] text-green-400">&gt; restricted_batch_console</p>
+      <h1 class="mt-3 text-3xl font-extrabold tracking-tight text-green-50 sm:text-5xl">Batch transfer console</h1>
+      <p id="quote" class="mt-5 max-w-xl border-l border-green-500/50 pl-4 font-mono text-sm italic text-green-300/70"></p>
+    </header>
+
+    <section class="glass rounded-3xl p-5 sm:p-8">
+      <div id="admin-gate">
+        <div class="mb-6 flex items-start gap-4">
+          <div class="rounded-xl border border-green-400/30 bg-green-400/10 px-3 py-2 font-mono text-green-300">LOCK</div>
+          <div>
+            <p class="font-mono text-[10px] uppercase tracking-[.2em] text-green-400/70">authentication required</p>
+            <h2 class="mt-2 text-xl font-semibold text-green-50">Unlock batch workspace</h2>
+            <p class="mt-2 text-sm leading-6 text-green-100/50">Verify your administrator password to initialize multi-link transfers.</p>
+          </div>
+        </div>
+        <form id="admin-gate-form" class="space-y-4">
+          <input id="admin-gate-password" required type="password" autocomplete="current-password" placeholder="Admin password" class="field w-full rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25">
+          <button class="button w-full rounded-xl px-4 py-3.5 font-bold" type="submit">Unlock console</button>
+        </form>
+        <p id="admin-gate-message" class="mt-4 hidden text-sm text-red-300"></p>
+      </div>
+
+      <form id="batch-form" class="hidden space-y-5">
+        <input id="admin-password" type="hidden">
+        <div class="flex items-center justify-between border-b border-green-500/15 pb-4">
+          <div>
+            <p class="font-mono text-[10px] uppercase tracking-[.2em] text-green-400/70">channel ready</p>
+            <h2 class="mt-1 text-xl font-semibold text-green-50">Prepare transfer</h2>
+          </div>
+          <span class="flex items-center gap-2 font-mono text-[10px] uppercase text-green-300/70"><i class="dot"></i> online</span>
+        </div>
+        <input id="project-name" required maxlength="80" placeholder="Project name, e.g. Vacation Clips" class="field w-full rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25">
+        <textarea id="batch-links" required rows="7" placeholder="Paste up to 10 TikTok links — commas, spaces, and new lines are supported." class="field w-full resize-y rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25"></textarea>
+        <p id="link-count" class="font-mono text-xs text-green-300/60">0 links detected</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <select id="batch-format" class="field rounded-xl px-4 py-3 text-sm">
+            <option value="mp4">MP4 video</option>
+            <option value="mp3">MP3 audio</option>
+          </select>
+          <select id="batch-resolution" class="field rounded-xl px-4 py-3 text-sm">
+            <option value="">Best available resolution</option>
+            <option value="2160">2160p (4K)</option><option value="1440">1440p</option>
+            <option value="1080">1080p</option><option value="720">720p</option>
+            <option value="480">480p</option><option value="360">360p</option>
+          </select>
+        </div>
+        <button id="batch-submit" class="button flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 font-bold" type="submit">
+          <span id="batch-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-green-950 border-t-transparent"></span>
+          <span id="batch-submit-label">Start batch transfer</span>
+        </button>
+      </form>
+
+      <div id="batch-progress" class="mt-6 hidden rounded-2xl border border-green-500/20 bg-black/25 p-5">
+        <div class="flex items-center justify-between font-mono text-sm">
+          <span id="batch-status">Preparing batch...</span><span id="batch-counter">0 / 0</span>
+        </div>
+        <div class="mt-4 h-2 overflow-hidden rounded-full bg-green-950"><div id="batch-bar" class="h-full w-0 bg-green-400 transition-all"></div></div>
+        <p id="batch-current" class="mt-4 font-mono text-xs text-green-300/60"></p>
+        <div id="batch-result" class="mt-3 text-sm"></div>
+        <button id="batch-download" class="button mt-5 hidden w-full rounded-xl px-4 py-3 font-bold">Download ZIP archive</button>
+      </div>
+    </section>
+    <div class="terminal mt-5 rounded-xl px-4 py-3">
+      <span class="text-green-400">emmy@console:~$</span> batch_engine --retry=5 --recovery=3 --archive=zip
+    </div>
+  </main>
+  <script>
+    const quotes = [
+      "Keep going. You are closer than you think.", "Small progress is still progress.",
+      "Do not give up; your next attempt may be the one.", "You are almost there. Stay with it.",
+      "Consistency turns difficult things into familiar things.", "One step at a time is still forward.",
+      "Progress does not need to be loud to be real.", "Start where you are, then keep moving.",
+      "Your effort is adding up, even when you cannot see it yet.", "Difficult moments do not get the final word.",
+      "Keep showing up for the future you are building.", "A slow finish is better than giving up early.",
+      "Trust the process and take the next step.", "You have made it this far. Do not stop now.",
+      "The next attempt could be the one that changes everything."
+    ];
+    document.querySelector("#quote").textContent = `// ${quotes[Math.floor(Math.random() * quotes.length)]}`;
+    const canvas = document.querySelector("#matrix-canvas");
+    const ctx = canvas.getContext("2d");
+    const glyphs = "01アイウエオ<>[]{}#$%";
+    let width, height, drops, columns, nodes;
+    function resize() {
+      const ratio = window.devicePixelRatio || 1;
+      width = window.innerWidth; height = window.innerHeight;
+      canvas.width = width * ratio; canvas.height = height * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      columns = Math.ceil(width / 18); drops = Array.from({length: columns}, () => Math.random() * -40);
+      nodes = Array.from({length: Math.min(34, Math.max(14, Math.floor(width / 34)))}, () => ({x: Math.random() * width, y: Math.random() * height, speed: .1 + Math.random() * .25}));
+    }
+    function draw() {
+      ctx.fillStyle = "rgba(2,6,4,.14)"; ctx.fillRect(0, 0, width, height); ctx.font = "12px monospace";
+      for (let i = 0; i < columns; i += 1) {
+        ctx.fillStyle = Math.random() > .92 ? "rgba(187,247,208,.8)" : "rgba(74,222,128,.42)";
+        ctx.fillText(glyphs[Math.floor(Math.random() * glyphs.length)], i * 18, drops[i] * 18);
+        if (drops[i] * 18 > height && Math.random() > .975) drops[i] = 0;
+        drops[i] += .55;
+      }
+      nodes.forEach((node, i) => {
+        node.y += node.speed; if (node.y > height + 10) node.y = -10;
+        nodes.slice(i + 1).forEach((peer) => {
+          const distance = Math.hypot(node.x - peer.x, node.y - peer.y);
+          if (distance < 150) { ctx.strokeStyle = `rgba(74,222,128,${.1 * (1 - distance / 150)})`; ctx.beginPath(); ctx.moveTo(node.x,node.y); ctx.lineTo(peer.x,peer.y); ctx.stroke(); }
+        });
+        ctx.fillStyle = "rgba(134,239,172,.65)"; ctx.fillRect(node.x, node.y, 2, 2);
+      });
+      requestAnimationFrame(draw);
+    }
+    resize(); window.addEventListener("resize", resize); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(draw);
+
+    const gate = document.querySelector("#admin-gate");
+    const gateForm = document.querySelector("#admin-gate-form");
+    const gatePassword = document.querySelector("#admin-gate-password");
+    const gateMessage = document.querySelector("#admin-gate-message");
+    const batchForm = document.querySelector("#batch-form");
+    const adminPassword = document.querySelector("#admin-password");
+    gateForm.onsubmit = async (event) => {
+      event.preventDefault(); gateMessage.classList.add("hidden");
+      try {
+        const response = await fetch("/api/admin/verify", {method: "POST", headers: {"X-Admin-Password": gatePassword.value}});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || "Invalid admin password.");
+        adminPassword.value = gatePassword.value; gate.classList.add("hidden"); batchForm.classList.remove("hidden");
+        document.querySelector("#project-name").focus();
+      } catch (error) { gateMessage.textContent = error.message; gateMessage.classList.remove("hidden"); }
+    };
+    const batchLinks = document.querySelector("#batch-links");
+    const linkCount = document.querySelector("#link-count");
+    const splitLinks = (value) => [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
+    batchLinks.addEventListener("input", () => { const count = splitLinks(batchLinks.value).length; linkCount.textContent = `${count} link${count === 1 ? "" : "s"} detected${count > 10 ? " — maximum is 10" : ""}`; });
+    document.querySelector("#batch-format").addEventListener("change", (event) => { document.querySelector("#batch-resolution").disabled = event.target.value === "mp3"; });
+    const progress = document.querySelector("#batch-progress");
+    const status = document.querySelector("#batch-status");
+    const counter = document.querySelector("#batch-counter");
+    const bar = document.querySelector("#batch-bar");
+    const current = document.querySelector("#batch-current");
+    const result = document.querySelector("#batch-result");
+    const download = document.querySelector("#batch-download");
+    batchForm.onsubmit = async (event) => {
+      event.preventDefault(); const links = splitLinks(batchLinks.value);
+      if (!links.length || links.length > 10) { result.textContent = "Enter between 1 and 10 links."; progress.classList.remove("hidden"); return; }
+      const submit = document.querySelector("#batch-submit"); submit.disabled = true; document.querySelector("#batch-spinner").classList.remove("hidden"); document.querySelector("#batch-submit-label").textContent = "Starting...";
+      progress.classList.remove("hidden"); download.classList.add("hidden");
+      try {
+        const resolution = document.querySelector("#batch-resolution").value;
+        const response = await fetch("/api/batch", {method:"POST", headers:{"Content-Type":"application/json","X-Admin-Password":adminPassword.value}, body:JSON.stringify({links:batchLinks.value, project_name:document.querySelector("#project-name").value, format:document.querySelector("#batch-format").value, resolution:resolution ? Number(resolution) : null})});
+        const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not start batch.");
+        await poll(data.job_id);
+      } catch (error) { status.textContent = "Batch could not start"; result.textContent = error.message; result.className = "mt-3 text-sm text-red-300"; }
+      finally { submit.disabled = false; document.querySelector("#batch-spinner").classList.add("hidden"); document.querySelector("#batch-submit-label").textContent = "Start batch transfer"; }
+    };
+    async function poll(jobId) {
+      while (true) {
+        const response = await fetch(`/api/batch/${jobId}`, {headers:{"X-Admin-Password":adminPassword.value}});
+        const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not read progress.");
+        const total = data.total || 0; const completed = data.completed_count || 0;
+        counter.textContent = `${completed} / ${total}`; bar.style.width = `${total ? Math.round(completed / total * 100) : 0}%`;
+        if (data.current) current.textContent = `Video ${data.current.number} of ${total} — ${data.current.phase === "retry" ? "retrying" : "downloading"} (attempt ${data.current.attempt})`;
+        if (data.last_completed) status.textContent = `Video ${data.last_completed} completed`;
+        if (data.status === "completed") {
+          status.textContent = "Batch complete"; result.textContent = data.failed_numbers?.length ? `Completed ${completed} of ${total}. Failed videos: ${data.failed_numbers.join(", ")}.` : `All ${total} videos completed successfully.`; result.className = "mt-3 text-sm text-green-300";
+          if (data.download_url && completed) { download.classList.remove("hidden"); download.onclick = async () => { const zip = await fetch(data.download_url, {headers:{"X-Admin-Password":adminPassword.value}}); if (!zip.ok) throw new Error("The ZIP file is no longer available."); const link = document.createElement("a"); link.href = URL.createObjectURL(await zip.blob()); link.download = `${document.querySelector("#project-name").value || "tiktok-project"}.zip`; link.click(); URL.revokeObjectURL(link.href); }; }
+          return;
+        }
+        if (data.status === "failed") throw new Error(data.error || "Batch failed.");
+        status.textContent = data.status === "queued" ? "Preparing batch..." : "Batch in progress";
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+  </script>
+</body>
+</html>

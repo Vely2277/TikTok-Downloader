@@ -3,8 +3,11 @@ from __future__ import annotations
 import importlib.util
 import logging
 import os
+import re
 import shutil
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
@@ -32,6 +35,11 @@ TIKTOK_HOSTS = {
 COOKIE_FILE = os.getenv("YT_DLP_COOKIE_FILE", "").strip()
 COOKIES_FROM_BROWSER = os.getenv("YT_DLP_COOKIES_FROM_BROWSER", "").strip()
 API_KEY = os.getenv("API_KEY", "").strip()
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
+BATCH_MAX_URLS = 10
+batch_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="batch")
+batch_jobs: dict[str, dict[str, Any]] = {}
+batch_jobs_lock = threading.Lock()
 
 app = FastAPI(
     title="Local TikTok Downloader API",
@@ -62,12 +70,11 @@ class DownloadRequest(URLRequest):
 
 
 class BatchRequest(BaseModel):
-    urls: list[str] = Field(..., min_length=1, max_length=10)
-
-    @field_validator("urls")
-    @classmethod
-    def validate_urls(cls, values: list[str]) -> list[str]:
-        return [URLRequest(url=value).url for value in values]
+    urls: list[str] = Field(default_factory=list)
+    links: str | None = Field(default=None, max_length=30_000)
+    project_name: str = Field(..., min_length=1, max_length=80)
+    format: Literal["mp4", "mp3"] = "mp4"
+    resolution: int | None = Field(default=None, ge=144, le=4320)
 
 
 async def require_api_key(
@@ -75,6 +82,15 @@ async def require_api_key(
 ) -> None:
     if API_KEY and x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="A valid X-API-Key header is required.")
+
+
+async def require_admin_password(
+    x_admin_password: Annotated[str | None, Header()] = None,
+) -> None:
+    if not ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="Batch administration is not configured.")
+    if x_admin_password != ADMIN_PASSWORD:
+        raise HTTPException(status_code=401, detail="A valid X-Admin-Password header is required.")
 
 
 def base_ydl_options(use_impersonation: bool = True) -> dict[str, Any]:
@@ -161,9 +177,11 @@ def download_media(
     url: str,
     media_format: Literal["mp4", "mp3"],
     requested_resolution: int | None = None,
+    output_dir: Path = TEMP_DIR,
 ) -> Path:
     job_id = uuid.uuid4().hex
-    output_template = str(TEMP_DIR / f"{job_id}.%(ext)s")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_template = str(output_dir / f"{job_id}.%(ext)s")
     options = base_ydl_options()
     format_selector = (
         "bestvideo[ext=mp4]+bestaudio[ext=m4a]/"
@@ -209,13 +227,13 @@ def download_media(
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([url])
     except Exception:
-        for path in TEMP_DIR.glob(f"{job_id}*"):
+        for path in output_dir.glob(f"{job_id}*"):
             path.unlink(missing_ok=True)
         raise
 
     candidates = [
         path
-        for path in TEMP_DIR.glob(f"{job_id}*")
+        for path in output_dir.glob(f"{job_id}*")
         if path.is_file() and not path.name.endswith((".part", ".ytdl"))
     ]
     preferred_extension = ".mp3" if media_format == "mp3" else ".mp4"
@@ -244,9 +262,137 @@ def api_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail=message[-500:])
 
 
+def parse_batch_urls(payload: BatchRequest) -> list[str]:
+    raw_values = list(payload.urls)
+    if payload.links:
+        raw_values.append(payload.links)
+    tokens = [
+        token.strip()
+        for value in raw_values
+        for token in re.split(r"[\s,]+", value)
+        if token.strip()
+    ]
+    urls: list[str] = []
+    seen: set[str] = set()
+    for token in tokens:
+        try:
+            url = URLRequest(url=token).url
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if url not in seen:
+            seen.add(url)
+            urls.append(url)
+    if not urls:
+        raise HTTPException(status_code=422, detail="Provide at least one TikTok URL.")
+    if len(urls) > BATCH_MAX_URLS:
+        raise HTTPException(status_code=422, detail="A batch can contain at most 10 URLs.")
+    return urls
+
+
+def safe_project_name(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_. -]+", "_", value.strip())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    return cleaned[:80] or "TikTok project"
+
+
+def update_batch(job_id: str, **changes: Any) -> None:
+    with batch_jobs_lock:
+        batch_jobs[job_id].update(changes)
+
+
+def run_batch(
+    job_id: str,
+    urls: list[str],
+    project_name: str,
+    media_format: Literal["mp4", "mp3"],
+    resolution: int | None,
+) -> None:
+    work_dir = TEMP_DIR / f"batch-{job_id}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    completed: set[int] = set()
+    failures: dict[int, str] = {}
+
+    def download_one(number: int, url: str, attempts: int, phase: str) -> bool:
+        for attempt in range(1, attempts + 1):
+            update_batch(
+                job_id,
+                current={"number": number, "attempt": attempt, "phase": phase},
+                completed_count=len(completed),
+                failed_numbers=sorted(failures),
+            )
+            try:
+                path = download_media(url, media_format, resolution, work_dir)
+                final_path = work_dir / f"{project_name} {number:02d}{path.suffix.lower()}"
+                path.replace(final_path)
+                completed.add(number)
+                failures.pop(number, None)
+                update_batch(
+                    job_id,
+                    completed_count=len(completed),
+                    failed_numbers=sorted(failures),
+                    last_completed=number,
+                )
+                return True
+            except Exception as exc:
+                failures[number] = str(exc).strip() or type(exc).__name__
+                logger.warning(
+                    "Batch video %s failed on attempt %s/%s: %s",
+                    number,
+                    attempt,
+                    attempts,
+                    failures[number],
+                )
+        return False
+
+    try:
+        update_batch(job_id, status="running")
+        for number, url in enumerate(urls, start=1):
+            download_one(number, url, 5, "initial")
+        first_failures = sorted(failures)
+        for number in first_failures:
+            download_one(number, urls[number - 1], 3, "retry")
+
+        successful_files = sorted(work_dir.glob("*"), key=lambda path: path.name)
+        archive_base = TEMP_DIR / f"{project_name}-{job_id}"
+        archive_path = Path(shutil.make_archive(str(archive_base), "zip", work_dir))
+        update_batch(
+            job_id,
+            status="completed",
+            completed_count=len(completed),
+            failed_numbers=sorted(failures),
+            failed_details=[
+                {"number": number, "error": failures[number]} for number in sorted(failures)
+            ],
+            current=None,
+            download_url=f"/api/batch/{job_id}/download",
+            archive_path=str(archive_path),
+            has_files=bool(successful_files),
+        )
+    except Exception as exc:
+        logger.exception("Batch %s failed unexpectedly", job_id)
+        update_batch(
+            job_id,
+            status="failed",
+            error=str(exc).strip() or type(exc).__name__,
+            current=None,
+        )
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page() -> FileResponse:
+    return FileResponse(BASE_DIR / "admin.html")
+
+
+@app.post("/api/admin/verify")
+def verify_admin(_: None = Depends(require_admin_password)) -> dict[str, bool]:
+    return {"success": True}
 
 
 @app.post("/api/info", dependencies=[Depends(require_api_key)])
@@ -276,30 +422,70 @@ def download(
     )
 
 
-@app.post("/api/batch", dependencies=[Depends(require_api_key)])
-def batch(payload: BatchRequest) -> FileResponse:
-    archive_id = uuid.uuid4().hex
-    work_dir = TEMP_DIR / archive_id
-    work_dir.mkdir()
-    archive_base = TEMP_DIR / f"tiktok-batch-{archive_id}"
-    try:
-        for index, url in enumerate(payload.urls, start=1):
-            path = download_media(url, "mp4")
-            shutil.move(str(path), str(work_dir / f"video-{index}.mp4"))
-        archive_path = Path(shutil.make_archive(str(archive_base), "zip", work_dir))
-    except Exception as exc:
-        shutil.rmtree(work_dir, ignore_errors=True)
-        for path in TEMP_DIR.glob(f"tiktok-batch-{archive_id}*"):
-            path.unlink(missing_ok=True)
-        raise api_error(exc) from exc
-    shutil.rmtree(work_dir, ignore_errors=True)
-    cleanup = BackgroundTasks()
-    cleanup.add_task(remove_file, str(archive_path))
+@app.post(
+    "/api/batch",
+    status_code=202,
+    dependencies=[Depends(require_admin_password)],
+)
+def batch(payload: BatchRequest) -> dict[str, Any]:
+    urls = parse_batch_urls(payload)
+    job_id = uuid.uuid4().hex
+    project_name = safe_project_name(payload.project_name)
+    with batch_jobs_lock:
+        batch_jobs[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "total": len(urls),
+            "completed_count": 0,
+            "failed_numbers": [],
+            "failed_details": [],
+            "current": None,
+            "download_url": None,
+            "project_name": project_name,
+        }
+    batch_executor.submit(
+        run_batch,
+        job_id,
+        urls,
+        project_name,
+        payload.format,
+        payload.resolution,
+    )
+    return {"success": True, "job_id": job_id, "total": len(urls)}
+
+
+@app.get(
+    "/api/batch/{job_id}",
+    dependencies=[Depends(require_admin_password)],
+)
+def batch_status(job_id: str) -> dict[str, Any]:
+    with batch_jobs_lock:
+        job = batch_jobs.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Batch job was not found.")
+        return {key: value for key, value in job.items() if key != "archive_path"}
+
+
+@app.get(
+    "/api/batch/{job_id}/download",
+    dependencies=[Depends(require_admin_password)],
+)
+def batch_download(job_id: str, background_tasks: BackgroundTasks) -> FileResponse:
+    with batch_jobs_lock:
+        job = batch_jobs.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Batch job was not found.")
+        if job.get("status") != "completed":
+            raise HTTPException(status_code=409, detail="This batch is not complete.")
+        archive_path = Path(job["archive_path"])
+    if not archive_path.is_file():
+        raise HTTPException(status_code=404, detail="The batch archive is no longer available.")
+    background_tasks.add_task(remove_file, str(archive_path))
     return FileResponse(
         archive_path,
         media_type="application/zip",
-        filename="tiktok-videos.zip",
-        background=cleanup,
+        filename=f"{safe_project_name(job.get('project_name', 'tiktok-project'))}.zip",
+        background=background_tasks,
     )
 
 

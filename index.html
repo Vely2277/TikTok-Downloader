@@ -4,48 +4,376 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Download public TikTok videos as MP4 or MP3.">
-  <title>TikTok Downloader</title>
+  <title>Emmy — TikTok Downloader</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { darkMode: "class" };</script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"] },
+          colors: { ink: "#020806", panel: "#07130f" },
+          boxShadow: { panel: "0 24px 80px rgba(0,0,0,.35)" }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --void: #020604;
+      --glass: rgba(5, 20, 13, .72);
+      --glass-heavy: rgba(5, 16, 11, .92);
+      --line: rgba(74, 222, 128, .18);
+      --line-bright: rgba(134, 239, 172, .42);
+      --green: #4ade80;
+      --green-soft: #86efac;
+      --muted-green: rgba(187, 247, 208, .54);
+    }
+    body::before {
+      background-image: linear-gradient(rgba(34, 197, 94, .075) 1px, transparent 1px), linear-gradient(90deg, rgba(34, 197, 94, .075) 1px, transparent 1px);
+      background-position: center;
+      background-size: 48px 48px;
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: fixed;
+      z-index: 0;
+    }
+    body {
+      background:
+        radial-gradient(circle at 50% -20%, rgba(34, 197, 94, .15), transparent 36rem),
+        radial-gradient(circle at 100% 100%, rgba(16, 185, 129, .08), transparent 28rem),
+        var(--void);
+    }
+    body::after {
+      animation: scan 9s linear infinite;
+      background: linear-gradient(transparent, rgba(74, 222, 128, .10), transparent);
+      content: "";
+      height: 24vh;
+      left: 0;
+      pointer-events: none;
+      position: fixed;
+      right: 0;
+      top: -24vh;
+      z-index: 20;
+    }
+    body > main::before {
+      background: repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px);
+      content: "";
+      inset: 0;
+      opacity: .35;
+      pointer-events: none;
+      position: fixed;
+      z-index: -1;
+    }
+    @keyframes scan {
+      to { transform: translateY(520vh); }
+    }
+    @keyframes pulse-dot {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .5); opacity: .65; }
+      50% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0); opacity: 1; }
+    }
+    @keyframes drift {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -8px, 0); }
+    }
+    @keyframes flicker {
+      0%, 19%, 21%, 63%, 64%, 100% { opacity: 1; }
+      20%, 62% { opacity: .72; }
+    }
+    @keyframes sweep {
+      from { transform: translateX(-120%); }
+      to { transform: translateX(220%); }
+    }
+    .cyber-nav {
+      border-bottom: 1px solid var(--line);
+      position: relative;
+    }
+    .cyber-nav::after {
+      background: var(--green);
+      bottom: -1px;
+      box-shadow: 0 0 18px var(--green);
+      content: "";
+      height: 1px;
+      left: 0;
+      position: absolute;
+      width: 18%;
+    }
+    .brand-mark {
+      align-items: center;
+      background: linear-gradient(145deg, #86efac, #16a34a);
+      border: 1px solid rgba(187, 247, 208, .75);
+      box-shadow: 0 0 25px rgba(74, 222, 128, .27), inset 0 0 15px rgba(255,255,255,.22);
+      display: flex;
+      height: 42px;
+      justify-content: center;
+      position: relative;
+      width: 42px;
+    }
+    .brand-mark::after {
+      border: 1px solid rgba(2, 6, 4, .55);
+      content: "";
+      inset: 5px;
+      position: absolute;
+    }
+    .hud-pill {
+      align-items: center;
+      background: rgba(4, 18, 11, .7);
+      border: 1px solid var(--line);
+      display: inline-flex;
+      gap: 8px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .status-dot {
+      animation: pulse-dot 2s infinite;
+      background: var(--green);
+      border-radius: 999px;
+      height: 7px;
+      width: 7px;
+    }
+    .hero-console {
+      animation: drift 7s ease-in-out infinite;
+      background: linear-gradient(135deg, rgba(10, 39, 23, .62), rgba(2, 12, 8, .2));
+      border: 1px solid var(--line-bright);
+      box-shadow: 0 0 0 1px rgba(74,222,128,.04), 0 25px 80px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.05);
+      overflow: hidden;
+      position: relative;
+    }
+    .hero-console::before {
+      background: linear-gradient(90deg, transparent, rgba(134,239,172,.14), transparent);
+      content: "";
+      height: 100%;
+      left: 0;
+      position: absolute;
+      top: 0;
+      transform: translateX(-120%);
+      width: 45%;
+      animation: sweep 6s ease-in-out infinite;
+    }
+    .hero-console::after {
+      border: 1px solid rgba(74,222,128,.12);
+      content: "";
+      inset: 9px;
+      pointer-events: none;
+      position: absolute;
+    }
+    .terminal-bar {
+      align-items: center;
+      background: rgba(0,0,0,.22);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      gap: 7px;
+      padding: 11px 15px;
+    }
+    .terminal-bar span {
+      background: rgba(134,239,172,.65);
+      border-radius: 999px;
+      height: 6px;
+      opacity: .55;
+      width: 6px;
+    }
+    .terminal-bar code {
+      color: rgba(187,247,208,.48);
+      font: 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+      margin-left: 7px;
+      letter-spacing: .14em;
+    }
+    .hero-code {
+      color: var(--muted-green);
+      font: 11px/1.9 ui-monospace, SFMono-Regular, Consolas, monospace;
+      letter-spacing: .05em;
+      padding: 15px 20px 17px;
+      text-align: left;
+    }
+    .hero-code strong {
+      color: var(--green-soft);
+      font-weight: 500;
+    }
+    .hero-title {
+      animation: flicker 8s infinite;
+      text-shadow: 0 0 30px rgba(74,222,128,.2);
+    }
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(9, 35, 20, .79), rgba(3, 14, 9, .88));
+      border: 1px solid var(--line);
+      box-shadow: 0 25px 90px rgba(0,0,0,.36), inset 0 1px rgba(255,255,255,.045);
+      position: relative;
+    }
+    .glass-panel::before {
+      background: linear-gradient(90deg, var(--green), transparent);
+      content: "";
+      height: 1px;
+      left: 12%;
+      opacity: .7;
+      position: absolute;
+      top: -1px;
+      width: 26%;
+    }
+    .section-kicker {
+      color: var(--green-soft);
+      font: 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+    .cyber-field {
+      background: rgba(0, 0, 0, .28) !important;
+      border-color: rgba(134, 239, 172, .2) !important;
+      color: #dcfce7 !important;
+      box-shadow: inset 0 0 20px rgba(0,0,0,.12);
+    }
+    .cyber-field:focus {
+      border-color: var(--green) !important;
+      box-shadow: 0 0 0 3px rgba(74,222,128,.1), 0 0 25px rgba(74,222,128,.08), inset 0 0 20px rgba(0,0,0,.12);
+    }
+    .choice-card {
+      background: rgba(0, 0, 0, .18) !important;
+      border-color: rgba(134, 239, 172, .18) !important;
+    }
+    .choice-card:has(:checked) {
+      background: rgba(34, 197, 94, .13) !important;
+      border-color: rgba(74, 222, 128, .75) !important;
+      box-shadow: inset 0 0 25px rgba(34,197,94,.08), 0 0 20px rgba(34,197,94,.08);
+    }
+    .cyber-button {
+      background: linear-gradient(100deg, #4ade80, #86efac) !important;
+      box-shadow: 0 0 25px rgba(74,222,128,.16), inset 0 1px rgba(255,255,255,.45);
+      position: relative;
+      overflow: hidden;
+    }
+    .cyber-button::after {
+      background: rgba(255,255,255,.26);
+      content: "";
+      height: 200%;
+      left: -40%;
+      position: absolute;
+      top: -50%;
+      transform: rotate(20deg);
+      transition: left .5s;
+      width: 18%;
+    }
+    .cyber-button:hover::after { left: 125%; }
+    .telemetry-grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(3, 1fr);
+      margin: 18px auto 0;
+      max-width: 720px;
+    }
+    .telemetry-card {
+      background: rgba(3, 16, 9, .58);
+      border: 1px solid var(--line);
+      padding: 12px;
+      text-align: left;
+    }
+    .telemetry-card b {
+      color: var(--green-soft);
+      display: block;
+      font: 13px ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .telemetry-card span {
+      color: rgba(187,247,208,.43);
+      display: block;
+      font: 9px ui-monospace, SFMono-Regular, Consolas, monospace;
+      letter-spacing: .12em;
+      margin-top: 5px;
+      text-transform: uppercase;
+    }
+    #matrix-canvas {
+      filter: blur(.15px);
+      inset: 0;
+      opacity: .46;
+      pointer-events: none;
+      position: fixed;
+      z-index: 0;
+    }
+    @media (max-width: 640px) {
+      .telemetry-grid { grid-template-columns: 1fr; }
+      .telemetry-card { text-align: center; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      body::after, .hero-console, .hero-console::before, .hero-title, .status-dot { animation: none; }
+    }
+  </style>
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100">
-  <main class="mx-auto flex min-h-screen max-w-2xl items-center px-4 py-10">
-    <section class="w-full rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
-      <header class="mb-8 text-center">
-        <p class="mb-2 text-sm font-semibold uppercase tracking-widest text-cyan-400">Local-first</p>
-        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">TikTok Downloader</h1>
-        <p class="mt-3 text-slate-400">Save public videos or extract their audio without ads.</p>
-      </header>
+<body class="min-h-screen bg-ink font-sans text-green-50 antialiased">
+  <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+  <div class="pointer-events-none fixed inset-0 overflow-hidden">
+    <div class="absolute left-1/2 top-[-22rem] h-[38rem] w-[38rem] -translate-x-1/2 rounded-full bg-green-500/10 blur-3xl"></div>
+    <div class="absolute bottom-[-18rem] right-[-12rem] h-[30rem] w-[30rem] rounded-full bg-emerald-500/5 blur-3xl"></div>
+  </div>
+  <main class="relative z-10 mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+    <nav class="mb-14 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3" aria-label="Emmy home">
+        <span class="brand-mark rounded-xl text-lg font-extrabold text-green-950">E</span>
+        <span class="text-lg font-bold tracking-tight text-green-50">Emmy</span>
+      </a>
+      <div class="flex items-center gap-3">
+        <span class="hud-pill hidden rounded-full px-3 py-2 font-mono text-[9px] text-green-300 sm:inline-flex"><i class="status-dot"></i> system online</span>
+        <a href="/admin#batch-heading" class="rounded-lg border border-green-400/50 bg-green-400/10 px-4 py-2 text-sm font-semibold text-green-300 shadow-lg shadow-green-500/10 transition hover:bg-green-400/20">Are you an Admin?</a>
+      </div>
+    </nav>
+    <header class="mx-auto mb-10 max-w-3xl text-center">
+      <p class="mb-4 font-mono text-sm font-semibold uppercase tracking-[0.24em] text-green-400">&gt; secure_media_terminal</p>
+      <h1 class="text-4xl font-extrabold tracking-[-0.04em] text-green-50 sm:text-6xl">Keep the moments<br><span class="text-green-400">that matter.</span></h1>
+      <p class="mx-auto mt-5 max-w-xl text-base leading-7 text-green-100/50 sm:text-lg">A focused workspace for saving public TikTok video and audio.</p>
+      <p id="quote" class="mx-auto mt-7 max-w-lg border-l border-green-500/50 pl-4 text-left font-mono text-sm italic text-green-300/70"></p>
+      <div class="hero-console mx-auto mt-8 max-w-xl rounded-2xl">
+        <div class="terminal-bar"><span></span><span></span><span></span><code>emmy://media-transfer/ready</code></div>
+        <div class="hero-code">
+          <div><strong>ACCESS</strong> :: public media channel detected</div>
+          <div><strong>ENGINE</strong> :: yt-dlp / ffmpeg pipeline armed</div>
+          <div><strong>OUTPUT</strong> :: mp4 + mp3 / encrypted glass mode</div>
+        </div>
+      </div>
+      <div class="telemetry-grid">
+        <div class="telemetry-card"><b>01</b><span>paste link</span></div>
+        <div class="telemetry-card"><b>02</b><span>choose output</span></div>
+        <div class="telemetry-card"><b>03</b><span>receive file</span></div>
+      </div>
+    </header>
+    <section class="glass-panel mx-auto max-w-3xl rounded-3xl p-5 backdrop-blur-xl sm:p-8">
+      <div id="single-panel">
+      <div class="mb-7 flex items-center gap-3 border-b border-green-500/15 pb-5">
+        <span class="flex h-9 w-9 items-center justify-center rounded-lg border border-green-400/30 bg-green-400/10 font-mono text-green-300">↓</span>
+        <div>
+          <h2 class="font-semibold text-green-50">Single download</h2>
+          <p class="section-kicker mt-2">one link / one clean output</p>
+        </div>
+      </div>
 
       <form id="download-form" class="space-y-5">
-        <label for="url" class="block text-sm font-medium text-slate-300">TikTok video URL</label>
+        <label for="url" class="block text-sm font-medium text-zinc-300">TikTok URL</label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <input id="url" name="url" required type="url" autocomplete="url"
             placeholder="https://www.tiktok.com/@creator/video/..."
-            class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 outline-none ring-cyan-400 placeholder:text-slate-600 focus:ring-2">
+            class="cyber-field min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950/80 px-4 py-3.5 text-sm outline-none transition placeholder:text-zinc-600 focus:border-green-400 focus:ring-2 focus:ring-green-400/20">
           <div class="flex gap-2">
-            <button type="button" id="paste" class="rounded-lg border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800">Paste</button>
-            <button type="button" id="clear" class="rounded-lg border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800">Clear</button>
+            <button type="button" id="paste" class="rounded-xl border border-zinc-700 px-4 py-3 text-sm font-medium text-zinc-300 transition hover:border-zinc-500 hover:bg-zinc-800">Paste</button>
+            <button type="button" id="clear" class="rounded-xl border border-zinc-700 px-4 py-3 text-sm font-medium text-zinc-300 transition hover:border-zinc-500 hover:bg-zinc-800">Clear</button>
           </div>
         </div>
 
         <fieldset>
-          <legend class="mb-2 text-sm font-medium text-slate-300">Output format</legend>
+          <legend class="mb-3 text-sm font-medium text-zinc-300">Output format</legend>
           <div class="grid grid-cols-2 gap-3">
-            <label class="cursor-pointer rounded-lg border border-cyan-500 bg-cyan-500/10 p-3 has-[:checked]:ring-2 has-[:checked]:ring-cyan-400">
+            <label class="choice-card cursor-pointer rounded-xl border border-green-500 bg-green-400/10 p-4 transition has-[:checked]:ring-2 has-[:checked]:ring-green-400/40">
               <input class="sr-only" type="radio" name="format" value="mp4" checked>
-              <span class="font-medium">Video</span><span class="block text-xs text-slate-400">MP4, best available quality</span>
+              <span class="font-semibold">Video</span><span class="mt-1 block text-xs text-zinc-400">MP4 · best available quality</span>
             </label>
-            <label class="cursor-pointer rounded-lg border border-slate-700 p-3 has-[:checked]:border-cyan-500 has-[:checked]:bg-cyan-500/10">
+            <label class="choice-card cursor-pointer rounded-xl border border-zinc-700 p-4 transition hover:border-zinc-600 has-[:checked]:border-green-500 has-[:checked]:bg-green-400/10">
               <input class="sr-only" type="radio" name="format" value="mp3">
-              <span class="font-medium">Audio</span><span class="block text-xs text-slate-400">MP3, 192 kbps</span>
+              <span class="font-semibold">Audio</span><span class="mt-1 block text-xs text-zinc-400">MP3 · 192 kbps</span>
             </label>
           </div>
         </fieldset>
 
-        <label for="resolution" class="block text-sm font-medium text-slate-300">Video resolution</label>
+        <label for="resolution" class="block text-sm font-medium text-zinc-300">Video resolution</label>
         <select id="resolution"
-          class="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-slate-300 outline-none focus:ring-2 focus:ring-cyan-400">
+          class="cyber-field w-full rounded-xl border border-zinc-700 bg-zinc-950/80 px-4 py-3.5 text-sm text-zinc-300 outline-none transition focus:border-green-400 focus:ring-2 focus:ring-green-400/20">
           <option value="auto">Best available</option>
           <option value="2160">2160p (4K)</option>
           <option value="1440">1440p</option>
@@ -55,22 +383,22 @@
           <option value="360">360p</option>
         </select>
 
-        <button id="submit" class="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60">
-          <span id="spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent"></span>
+        <button id="submit" class="cyber-button flex w-full items-center justify-center gap-2 rounded-xl bg-green-400 px-4 py-3.5 font-bold text-green-950 shadow-lg shadow-green-400/10 transition hover:bg-green-300 disabled:cursor-not-allowed disabled:opacity-60">
+          <span id="spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-zinc-950 border-t-transparent"></span>
           <span id="submit-label">Download</span>
         </button>
       </form>
 
-      <div id="message" role="status" class="mt-5 hidden rounded-lg border p-4 text-sm"></div>
-      <article id="preview" class="mt-6 hidden overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+      <div id="message" role="status" class="mt-5 hidden rounded-xl border p-4 text-sm"></div>
+      <article id="preview" class="mt-6 hidden overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
         <img id="thumbnail" class="aspect-video w-full object-cover" alt="Video thumbnail">
         <div class="p-4">
-          <p id="author" class="text-sm font-semibold text-cyan-400"></p>
+          <p id="author" class="text-sm font-semibold text-green-300"></p>
           <h2 id="title" class="mt-1 font-medium"></h2>
-          <p id="duration" class="mt-2 text-sm text-slate-400"></p>
+          <p id="duration" class="mt-2 text-sm text-zinc-500"></p>
         </div>
       </article>
-      <p class="mt-6 text-center text-xs text-slate-500">Only download content you have permission to save.</p>
+      </div>
     </section>
   </main>
   <script>
@@ -82,6 +410,97 @@
     const spinner = document.querySelector("#spinner");
     const submitLabel = document.querySelector("#submit-label");
     const resolutionSelect = document.querySelector("#resolution");
+    const matrixCanvas = document.querySelector("#matrix-canvas");
+    const matrixContext = matrixCanvas.getContext("2d");
+    const matrixGlyphs = "01アイウエオカキクケコ<>[]{}#$%";
+    let matrixWidth = 0;
+    let matrixHeight = 0;
+    let matrixColumns = 0;
+    let matrixDrops = [];
+    let matrixNodes = [];
+
+    function resizeMatrix() {
+      const ratio = window.devicePixelRatio || 1;
+      matrixWidth = window.innerWidth;
+      matrixHeight = window.innerHeight;
+      matrixCanvas.width = matrixWidth * ratio;
+      matrixCanvas.height = matrixHeight * ratio;
+      matrixContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      matrixColumns = Math.ceil(matrixWidth / 18);
+      matrixDrops = Array.from({ length: matrixColumns }, () => Math.random() * -40);
+      matrixNodes = Array.from({ length: Math.min(42, Math.max(16, Math.floor(matrixWidth / 30))) }, () => ({
+        x: Math.random() * matrixWidth,
+        y: Math.random() * matrixHeight,
+        speed: .1 + Math.random() * .28,
+        phase: Math.random() * Math.PI * 2
+      }));
+    }
+
+    function drawMatrix() {
+      matrixContext.fillStyle = "rgba(2, 6, 4, .13)";
+      matrixContext.fillRect(0, 0, matrixWidth, matrixHeight);
+      matrixContext.font = "12px ui-monospace, SFMono-Regular, Consolas, monospace";
+      for (let column = 0; column < matrixColumns; column += 1) {
+        const x = column * 18;
+        const y = matrixDrops[column] * 18;
+        matrixContext.fillStyle = Math.random() > .92 ? "rgba(187, 247, 208, .8)" : "rgba(74, 222, 128, .48)";
+        matrixContext.fillText(matrixGlyphs[Math.floor(Math.random() * matrixGlyphs.length)], x, y);
+        if (y > matrixHeight && Math.random() > .975) matrixDrops[column] = 0;
+        matrixDrops[column] += .55;
+      }
+
+      for (let first = 0; first < matrixNodes.length; first += 1) {
+        const node = matrixNodes[first];
+        node.y += node.speed;
+        if (node.y > matrixHeight + 20) node.y = -20;
+        for (let second = first + 1; second < matrixNodes.length; second += 1) {
+          const peer = matrixNodes[second];
+          const distance = Math.hypot(node.x - peer.x, node.y - peer.y);
+          if (distance < 150) {
+            matrixContext.strokeStyle = `rgba(74, 222, 128, ${(.12 * (1 - distance / 150)).toFixed(3)})`;
+            matrixContext.lineWidth = 1;
+            matrixContext.beginPath();
+            matrixContext.moveTo(node.x, node.y);
+            matrixContext.lineTo(peer.x, peer.y);
+            matrixContext.stroke();
+          }
+        }
+        const glow = .3 + Math.sin(Date.now() / 900 + node.phase) * .15;
+        matrixContext.fillStyle = `rgba(134, 239, 172, ${glow.toFixed(2)})`;
+        matrixContext.beginPath();
+        matrixContext.arc(node.x, node.y, 1.4, 0, Math.PI * 2);
+        matrixContext.fill();
+      }
+      window.requestAnimationFrame(drawMatrix);
+    }
+
+    resizeMatrix();
+    window.addEventListener("resize", resizeMatrix);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      window.requestAnimationFrame(drawMatrix);
+    } else {
+      matrixContext.fillStyle = "rgba(2, 6, 4, 1)";
+      matrixContext.fillRect(0, 0, matrixWidth, matrixHeight);
+    }
+
+    const quotes = [
+      "Keep going. You are closer than you think.",
+      "Small progress is still progress.",
+      "Do not give up; your next attempt may be the one.",
+      "You are almost there. Stay with it.",
+      "Consistency turns difficult things into familiar things.",
+      "The work you do today builds the result you want tomorrow.",
+      "One step at a time is still forward.",
+      "Progress does not need to be loud to be real.",
+      "Start where you are, then keep moving.",
+      "Your effort is adding up, even when you cannot see it yet.",
+      "Difficult moments do not get the final word.",
+      "Keep showing up for the future you are building.",
+      "A slow finish is better than giving up early.",
+      "Trust the process and take the next step.",
+      "You have made it this far. Do not stop now."
+    ];
+    document.querySelector("#quote").textContent = `// ${quotes[Math.floor(Math.random() * quotes.length)]}`;
 
     function showMessage(text, kind = "error") {
       message.textContent = text;

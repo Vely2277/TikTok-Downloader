@@ -7,9 +7,17 @@ Local-first FastAPI application for downloading publicly available TikTok videos
 - `GET /health` - health check.
 - `POST /api/info` - accepts `{"url":"https://..."}` and returns metadata.
 - `POST /api/download` - accepts `{"url":"https://...", "format":"mp4", "resolution":720}` or `"mp3"` and streams the file. The requested resolution is matched to the closest available video height; ties prefer the higher quality.
-- `POST /api/batch` - accepts `{"urls":["https://..."]}` and streams a ZIP containing MP4 files (maximum 10 URLs).
+- `POST /api/batch` - admin-only asynchronous batch job. Send `X-Admin-Password` and JSON such as `{"links":"url1, url2\nurl3", "project_name":"Vacation Clips", "format":"mp4", "resolution":720}`.
+- `POST /api/admin/verify` - validates the admin password before revealing the batch workspace.
+- `GET /api/batch/{job_id}` - admin-only progress status for a batch job.
+- `GET /api/batch/{job_id}/download` - admin-only ZIP download after completion.
 
 If `API_KEY` is configured, send it as `X-API-Key`. Interactive OpenAPI documentation is available at `/docs`.
+Set `ADMIN_PASSWORD` before starting the server to enable the batch administrator interface.
+Open `/admin` to access the separate protected batch page; the public homepage contains no batch controls.
+Batch links may be separated by commas, spaces, tabs, or new lines. Each item gets five
+initial attempts, then failed items get three additional attempts. Successful files are
+named with the project name and original input number.
 
 ## Local setup
 
@@ -25,6 +33,7 @@ If `API_KEY` is configured, send it as `X-API-Key`. Interactive OpenAPI document
 3. Start the server:
 
    ```powershell
+   $env:ADMIN_PASSWORD = "choose-a-strong-local-password"
    uvicorn main:app --reload
    ```
 
@@ -41,7 +50,10 @@ or the request needs valid browser cookies.
 
 Push this folder to GitHub and create a Render **Web Service** from the repository. Render detects `render.yaml`, builds the Dockerfile, installs FFmpeg, and starts Uvicorn on Render's `PORT`. The service filesystem is ephemeral; files are streamed and cleaned up after each request.
 
-Set `API_KEY` in Render for private API access. Cookie configuration is optional: `YT_DLP_COOKIE_FILE` can point to a mounted/provided cookie file, while `YT_DLP_COOKIES_FROM_BROWSER` is generally unsuitable on a headless server.
+Set `API_KEY` in Render for optional single-download API access and set `ADMIN_PASSWORD`
+for the protected batch interface. Cookie configuration is optional:
+`YT_DLP_COOKIE_FILE` can point to a mounted/provided cookie file, while
+`YT_DLP_COOKIES_FROM_BROWSER` is generally unsuitable on a headless server.
 
 Use the API only for content you are authorized to download and comply with TikTok's terms and applicable law.
 

@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from main import app, closest_resolution
+from main import BatchRequest, app, closest_resolution, parse_batch_urls
 
 client = TestClient(app)
 
@@ -29,3 +29,18 @@ def test_closest_resolution_prefers_nearest_available_height() -> None:
     assert closest_resolution(info, 480) == 720
     assert closest_resolution(info, 720) == 720
     assert closest_resolution(info, 900) == 1080
+
+
+def test_batch_links_accept_mixed_separators_and_remove_duplicates() -> None:
+    payload = BatchRequest(
+        project_name="Test project",
+        links=(
+            "https://www.tiktok.com/@a/video/1, "
+            "https://www.tiktok.com/@b/video/2\n"
+            "https://www.tiktok.com/@a/video/1"
+        ),
+    )
+    assert parse_batch_urls(payload) == [
+        "https://www.tiktok.com/@a/video/1",
+        "https://www.tiktok.com/@b/video/2",
+    ]
