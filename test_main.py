@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+import main
 from main import BatchRequest, app, closest_resolution, parse_batch_urls
 
 client = TestClient(app)
@@ -49,3 +50,24 @@ def test_batch_links_accept_mixed_separators_and_remove_duplicates() -> None:
 def test_batch_links_are_not_limited_to_ten_urls() -> None:
     urls = [f"https://www.tiktok.com/@creator/video/{index}" for index in range(11)]
     assert parse_batch_urls(BatchRequest(project_name="Large project", urls=urls)) == urls
+
+
+def test_batch_archive_download_returns_zip(monkeypatch, tmp_path) -> None:
+    archive = tmp_path / "batch.zip"
+    archive.write_bytes(b"zip-content")
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "test-password")
+    monkeypatch.setattr(main, "schedule_archive_cleanup", lambda _: None)
+    main.batch_jobs["test-job"] = {
+        "status": "completed",
+        "archive_path": str(archive),
+        "project_name": "Test project",
+    }
+    try:
+        response = client.get(
+            "/api/batch/test-job/download",
+            headers={"X-Admin-Password": "test-password"},
+        )
+        assert response.status_code == 200
+        assert response.content == b"zip-content"
+    finally:
+        main.batch_jobs.pop("test-job", None)

@@ -265,6 +265,16 @@ def schedule_archive_cleanup(path: str) -> None:
     timer.start()
 
 
+def cleanup_expired_archives() -> None:
+    cutoff = time.time() - ARCHIVE_RETENTION_SECONDS
+    for archive_path in TEMP_DIR.glob("*.zip"):
+        try:
+            if archive_path.stat().st_mtime < cutoff:
+                remove_file(str(archive_path))
+        except OSError:
+            logger.exception("Could not inspect expired archive %s", archive_path)
+
+
 def api_error(exc: Exception) -> HTTPException:
     logger.warning("yt-dlp request failed (%s): %r", type(exc).__name__, exc)
     message = str(exc).strip() or f"TikTok could not be processed ({type(exc).__name__})."
@@ -443,6 +453,7 @@ def download(
     dependencies=[Depends(require_admin_password)],
 )
 def batch(payload: BatchRequest) -> dict[str, Any]:
+    cleanup_expired_archives()
     urls = parse_batch_urls(payload)
     job_id = uuid.uuid4().hex
     project_name = safe_project_name(payload.project_name)
@@ -486,6 +497,7 @@ def batch_status(job_id: str) -> dict[str, Any]:
     dependencies=[Depends(require_admin_password)],
 )
 def batch_download(job_id: str) -> FileResponse:
+    cleanup_expired_archives()
     with batch_jobs_lock:
         job = batch_jobs.get(job_id)
         if not job:
@@ -500,7 +512,6 @@ def batch_download(job_id: str) -> FileResponse:
         archive_path,
         media_type="application/zip",
         filename=f"{safe_project_name(job.get('project_name', 'tiktok-project'))}.zip",
-        background=background_tasks,
     )
 
 
