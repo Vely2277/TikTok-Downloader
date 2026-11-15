@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: tiktok-downloader
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: YT_DLP_COOKIE_FILE
+        sync: false
+      - key: YT_DLP_COOKIES_FROM_BROWSER
+        sync: false
+      - key: API_KEY
+        sync: false
+

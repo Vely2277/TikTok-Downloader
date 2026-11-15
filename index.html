@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Download public TikTok videos as MP4 or MP3.">
+  <title>TikTok Downloader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <main class="mx-auto flex min-h-screen max-w-2xl items-center px-4 py-10">
+    <section class="w-full rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
+      <header class="mb-8 text-center">
+        <p class="mb-2 text-sm font-semibold uppercase tracking-widest text-cyan-400">Local-first</p>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">TikTok Downloader</h1>
+        <p class="mt-3 text-slate-400">Save public videos or extract their audio without ads.</p>
+      </header>
+
+      <form id="download-form" class="space-y-5">
+        <label for="url" class="block text-sm font-medium text-slate-300">TikTok video URL</label>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input id="url" name="url" required type="url" autocomplete="url"
+            placeholder="https://www.tiktok.com/@creator/video/..."
+            class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 outline-none ring-cyan-400 placeholder:text-slate-600 focus:ring-2">
+          <div class="flex gap-2">
+            <button type="button" id="paste" class="rounded-lg border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800">Paste</button>
+            <button type="button" id="clear" class="rounded-lg border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800">Clear</button>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend class="mb-2 text-sm font-medium text-slate-300">Output format</legend>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="cursor-pointer rounded-lg border border-cyan-500 bg-cyan-500/10 p-3 has-[:checked]:ring-2 has-[:checked]:ring-cyan-400">
+              <input class="sr-only" type="radio" name="format" value="mp4" checked>
+              <span class="font-medium">Video</span><span class="block text-xs text-slate-400">MP4, best available quality</span>
+            </label>
+            <label class="cursor-pointer rounded-lg border border-slate-700 p-3 has-[:checked]:border-cyan-500 has-[:checked]:bg-cyan-500/10">
+              <input class="sr-only" type="radio" name="format" value="mp3">
+              <span class="font-medium">Audio</span><span class="block text-xs text-slate-400">MP3, 192 kbps</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <label for="resolution" class="block text-sm font-medium text-slate-300">Video resolution</label>
+        <select id="resolution"
+          class="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-slate-300 outline-none focus:ring-2 focus:ring-cyan-400">
+          <option value="auto">Best available</option>
+          <option value="2160">2160p (4K)</option>
+          <option value="1440">1440p</option>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="360">360p</option>
+        </select>
+
+        <button id="submit" class="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60">
+          <span id="spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent"></span>
+          <span id="submit-label">Download</span>
+        </button>
+      </form>
+
+      <div id="message" role="status" class="mt-5 hidden rounded-lg border p-4 text-sm"></div>
+      <article id="preview" class="mt-6 hidden overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+        <img id="thumbnail" class="aspect-video w-full object-cover" alt="Video thumbnail">
+        <div class="p-4">
+          <p id="author" class="text-sm font-semibold text-cyan-400"></p>
+          <h2 id="title" class="mt-1 font-medium"></h2>
+          <p id="duration" class="mt-2 text-sm text-slate-400"></p>
+        </div>
+      </article>
+      <p class="mt-6 text-center text-xs text-slate-500">Only download content you have permission to save.</p>
+    </section>
+  </main>
+  <script>
+    const form = document.querySelector("#download-form");
+    const urlInput = document.querySelector("#url");
+    const message = document.querySelector("#message");
+    const preview = document.querySelector("#preview");
+    const submit = document.querySelector("#submit");
+    const spinner = document.querySelector("#spinner");
+    const submitLabel = document.querySelector("#submit-label");
+    const resolutionSelect = document.querySelector("#resolution");
+
+    function showMessage(text, kind = "error") {
+      message.textContent = text;
+      message.className = `mt-5 rounded-lg border p-4 text-sm ${kind === "success" ? "border-emerald-800 bg-emerald-950 text-emerald-200" : "border-red-800 bg-red-950 text-red-200"}`;
+    }
+    function setBusy(busy) {
+      submit.disabled = busy;
+      spinner.classList.toggle("hidden", !busy);
+      submitLabel.textContent = busy ? "Processing..." : "Download";
+    }
+    function formatDuration(seconds) {
+      if (!Number.isFinite(seconds)) return "";
+      return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+    }
+    function updateResolutions(resolutions) {
+      const selected = resolutionSelect.value;
+      const available = new Set(resolutions || []);
+      const targets = [2160, 1440, 1080, 720, 480, 360];
+      resolutionSelect.innerHTML = '<option value="auto">Best available</option>';
+      for (const height of targets) {
+        const option = document.createElement("option");
+        option.value = height;
+        option.textContent = `${height}p${available.has(height) ? " (available)" : ""}`;
+        resolutionSelect.appendChild(option);
+      }
+      resolutionSelect.value = selected;
+    }
+    document.querySelectorAll("input[name=format]").forEach((input) => {
+      input.addEventListener("change", () => {
+        resolutionSelect.disabled = input.value === "mp3";
+      });
+    });
+    document.querySelector("#paste").onclick = async () => {
+      try { urlInput.value = await navigator.clipboard.readText(); }
+      catch { showMessage("Clipboard access was not available. Paste the URL manually."); }
+    };
+    document.querySelector("#clear").onclick = () => {
+      urlInput.value = ""; preview.classList.add("hidden"); message.classList.add("hidden");
+    };
+    form.onsubmit = async (event) => {
+      event.preventDefault(); setBusy(true); message.classList.add("hidden"); preview.classList.add("hidden");
+      const url = urlInput.value.trim();
+      const format = document.querySelector("input[name=format]:checked").value;
+      try {
+        const infoResponse = await fetch("/api/info", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url}) });
+        const info = await infoResponse.json();
+        if (!infoResponse.ok) throw new Error(info.detail || "Could not read this TikTok URL.");
+        const data = info.data;
+        if (data.thumbnail) document.querySelector("#thumbnail").src = data.thumbnail;
+        document.querySelector("#author").textContent = data.uploader ? `@${data.uploader}` : "";
+        document.querySelector("#title").textContent = data.title || "TikTok video";
+        document.querySelector("#duration").textContent = formatDuration(data.duration);
+        updateResolutions(data.resolutions);
+        preview.classList.remove("hidden");
+        const selectedResolution = resolutionSelect.value === "auto" ? null : Number(resolutionSelect.value);
+        const downloadResponse = await fetch("/api/download", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url, format, resolution: selectedResolution}) });
+        if (!downloadResponse.ok) {
+          const error = await downloadResponse.json().catch(() => ({}));
+          throw new Error(error.detail || "Download failed.");
+        }
+        const blob = await downloadResponse.blob();
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob); link.download = `tiktok.${format}`; link.click();
+        URL.revokeObjectURL(link.href); showMessage("Your download is ready.", "success");
+      } catch (error) { showMessage(error.message || "Something went wrong."); }
+      finally { setBusy(false); }
+    };
+  </script>
+</body>
+</html>
+
