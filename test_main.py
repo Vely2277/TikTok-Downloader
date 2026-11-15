@@ -44,3 +44,8 @@ def test_batch_links_accept_mixed_separators_and_remove_duplicates() -> None:
         "https://www.tiktok.com/@a/video/1",
         "https://www.tiktok.com/@b/video/2",
     ]
+
+
+def test_batch_links_are_not_limited_to_ten_urls() -> None:
+    urls = [f"https://www.tiktok.com/@creator/video/{index}" for index in range(11)]
+    assert parse_batch_urls(BatchRequest(project_name="Large project", urls=urls)) == urls

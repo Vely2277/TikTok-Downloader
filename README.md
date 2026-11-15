@@ -15,8 +15,9 @@ Local-first FastAPI application for downloading publicly available TikTok videos
 If `API_KEY` is configured, send it as `X-API-Key`. Interactive OpenAPI documentation is available at `/docs`.
 Set `ADMIN_PASSWORD` before starting the server to enable the batch administrator interface.
 Open `/admin` to access the separate protected batch page; the public homepage contains no batch controls.
-Batch links may be separated by commas, spaces, tabs, or new lines. Each item gets five
-initial attempts, then failed items get three additional attempts. Successful files are
+Batch links are unlimited and may be separated by commas, spaces, tabs, or new lines. Each item gets five
+initial attempts, then failed items get three additional attempts. The batch pauses for three seconds
+after every four successful downloads. Successful files are
 named with the project name and original input number.
 
 ## Local setup
@@ -48,7 +49,7 @@ or the request needs valid browser cookies.
 
 ## Render deployment
 
-Push this folder to GitHub and create a Render **Web Service** from the repository. Render detects `render.yaml`, builds the Dockerfile, installs FFmpeg, and starts Uvicorn on Render's `PORT`. The service filesystem is ephemeral; files are streamed and cleaned up after each request.
+Push this folder to GitHub and create a Render **Web Service** from the repository. Render detects `render.yaml`, builds the Dockerfile, installs FFmpeg, and starts Uvicorn on Render's `PORT`. Batch jobs run asynchronously, but very large batches still consume service time, disk space, and bandwidth. The service filesystem is ephemeral; files are streamed and cleaned up after each request.
 
 Set `API_KEY` in Render for optional single-download API access and set `ADMIN_PASSWORD`
 for the protected batch interface. Cookie configuration is optional:

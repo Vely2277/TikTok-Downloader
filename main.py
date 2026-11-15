@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,7 +37,8 @@ COOKIE_FILE = os.getenv("YT_DLP_COOKIE_FILE", "").strip()
 COOKIES_FROM_BROWSER = os.getenv("YT_DLP_COOKIES_FROM_BROWSER", "").strip()
 API_KEY = os.getenv("API_KEY", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
-BATCH_MAX_URLS = 10
+BATCH_PAUSE_EVERY = 4
+BATCH_PAUSE_SECONDS = 3
 batch_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="batch")
 batch_jobs: dict[str, dict[str, Any]] = {}
 batch_jobs_lock = threading.Lock()
@@ -71,7 +73,7 @@ class DownloadRequest(URLRequest):
 
 class BatchRequest(BaseModel):
     urls: list[str] = Field(default_factory=list)
-    links: str | None = Field(default=None, max_length=30_000)
+    links: str | None = None
     project_name: str = Field(..., min_length=1, max_length=80)
     format: Literal["mp4", "mp3"] = "mp4"
     resolution: int | None = Field(default=None, ge=144, le=4320)
@@ -284,8 +286,6 @@ def parse_batch_urls(payload: BatchRequest) -> list[str]:
             urls.append(url)
     if not urls:
         raise HTTPException(status_code=422, detail="Provide at least one TikTok URL.")
-    if len(urls) > BATCH_MAX_URLS:
-        raise HTTPException(status_code=422, detail="A batch can contain at most 10 URLs.")
     return urls
 
 
@@ -332,6 +332,14 @@ def run_batch(
                     failed_numbers=sorted(failures),
                     last_completed=number,
                 )
+                if len(completed) % BATCH_PAUSE_EVERY == 0:
+                    logger.info(
+                        "Pausing batch %s for %s seconds after %s completed downloads",
+                        job_id,
+                        BATCH_PAUSE_SECONDS,
+                        len(completed),
+                    )
+                    time.sleep(BATCH_PAUSE_SECONDS)
                 return True
             except Exception as exc:
                 failures[number] = str(exc).strip() or type(exc).__name__

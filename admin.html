@@ -130,7 +130,7 @@
           <span class="flex items-center gap-2 font-mono text-[10px] uppercase text-green-300/70"><i class="dot"></i> online</span>
         </div>
         <input id="project-name" required maxlength="80" placeholder="Project name, e.g. Vacation Clips" class="field w-full rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25">
-        <textarea id="batch-links" required rows="7" placeholder="Paste up to 10 TikTok links — commas, spaces, and new lines are supported." class="field w-full resize-y rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25"></textarea>
+        <textarea id="batch-links" required rows="7" placeholder="Paste TikTok links — commas, spaces, and new lines are supported." class="field w-full resize-y rounded-xl px-4 py-3.5 text-sm placeholder:text-green-100/25"></textarea>
         <p id="link-count" class="font-mono text-xs text-green-300/60">0 links detected</p>
         <div class="grid gap-3 sm:grid-cols-2">
           <select id="batch-format" class="field rounded-xl px-4 py-3 text-sm">
@@ -242,7 +242,7 @@
     const splitLinks = (value) => [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
     const updateLinkCount = () => {
       const count = splitLinks(batchLinks.value).length;
-      linkCount.textContent = `${count} link${count === 1 ? "" : "s"} detected${count > 10 ? " — maximum is 10" : ""}`;
+      linkCount.textContent = `${count} link${count === 1 ? "" : "s"} detected`;
     };
     batchLinks.addEventListener("input", updateLinkCount);
     confirmationBack.onclick = () => { confirmation.classList.add("hidden"); batchForm.classList.remove("hidden"); batchLinks.focus(); };
@@ -256,8 +256,8 @@
     const download = document.querySelector("#batch-download");
     batchForm.onsubmit = async (event) => {
       event.preventDefault(); const links = splitLinks(batchLinks.value);
-      if (!links.length || links.length > 10) {
-        result.textContent = "Enter between 1 and 10 links.";
+      if (!links.length) {
+        result.textContent = "Enter at least one link.";
         result.className = "mt-3 text-sm text-red-300";
         progress.classList.remove("hidden");
         return;
@@ -268,7 +268,7 @@
     };
     confirmationContinue.onclick = async () => {
       const links = splitLinks(batchLinks.value);
-      if (!links.length || links.length > 10) {
+      if (!links.length) {
         confirmation.classList.add("hidden");
         batchForm.classList.remove("hidden");
         updateLinkCount();
