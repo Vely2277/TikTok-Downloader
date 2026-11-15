@@ -39,6 +39,7 @@ API_KEY = os.getenv("API_KEY", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
 BATCH_PAUSE_EVERY = 4
 BATCH_PAUSE_SECONDS = 3
+ARCHIVE_RETENTION_SECONDS = 3600
 batch_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="batch")
 batch_jobs: dict[str, dict[str, Any]] = {}
 batch_jobs_lock = threading.Lock()
@@ -256,6 +257,12 @@ def remove_file(path: str) -> None:
         Path(path).unlink(missing_ok=True)
     except OSError:
         logger.exception("Could not remove temporary file %s", path)
+
+
+def schedule_archive_cleanup(path: str) -> None:
+    timer = threading.Timer(ARCHIVE_RETENTION_SECONDS, remove_file, args=(path,))
+    timer.daemon = True
+    timer.start()
 
 
 def api_error(exc: Exception) -> HTTPException:
@@ -478,7 +485,7 @@ def batch_status(job_id: str) -> dict[str, Any]:
     "/api/batch/{job_id}/download",
     dependencies=[Depends(require_admin_password)],
 )
-def batch_download(job_id: str, background_tasks: BackgroundTasks) -> FileResponse:
+def batch_download(job_id: str) -> FileResponse:
     with batch_jobs_lock:
         job = batch_jobs.get(job_id)
         if not job:
@@ -488,7 +495,7 @@ def batch_download(job_id: str, background_tasks: BackgroundTasks) -> FileRespon
         archive_path = Path(job["archive_path"])
     if not archive_path.is_file():
         raise HTTPException(status_code=404, detail="The batch archive is no longer available.")
-    background_tasks.add_task(remove_file, str(archive_path))
+    schedule_archive_cleanup(str(archive_path))
     return FileResponse(
         archive_path,
         media_type="application/zip",

@@ -167,7 +167,11 @@
         <div class="mt-4 h-2 overflow-hidden rounded-full bg-green-950"><div id="batch-bar" class="h-full w-0 bg-green-400 transition-all"></div></div>
         <p id="batch-current" class="mt-4 font-mono text-xs text-green-300/60"></p>
         <div id="batch-result" class="mt-3 text-sm"></div>
-        <button id="batch-download" class="button mt-5 hidden w-full rounded-xl px-4 py-3 font-bold">Download ZIP archive</button>
+        <button id="batch-download" class="button mt-5 hidden w-full rounded-xl px-4 py-3 font-bold" type="button">
+          <span id="batch-download-spinner" class="mr-2 hidden inline-block h-4 w-4 animate-spin rounded-full border-2 border-green-950 border-t-transparent align-[-2px]"></span>
+          <span id="batch-download-label">Download ZIP archive</span>
+        </button>
+        <p id="batch-download-status" class="mt-3 hidden text-center font-mono text-xs text-green-300/70"></p>
       </div>
     </section>
     <div class="terminal mt-5 rounded-xl px-4 py-3">
@@ -254,6 +258,39 @@
     const current = document.querySelector("#batch-current");
     const result = document.querySelector("#batch-result");
     const download = document.querySelector("#batch-download");
+    const downloadSpinner = document.querySelector("#batch-download-spinner");
+    const downloadLabel = document.querySelector("#batch-download-label");
+    const downloadStatus = document.querySelector("#batch-download-status");
+    const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+    async function downloadArchive(url) {
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const response = await fetch(url, {headers: {"X-Admin-Password": adminPassword.value}});
+          if (!response.ok) throw new Error(response.status === 404 ? "The ZIP file is no longer available." : `Download request failed (${response.status}).`);
+          if (!response.body) return new Blob([await response.blob()], {type: "application/zip"});
+          const reader = response.body.getReader();
+          const chunks = [];
+          const total = Number(response.headers.get("content-length")) || 0;
+          let received = 0;
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            chunks.push(part.value);
+            received += part.value.length;
+            downloadStatus.textContent = total
+              ? `Receiving ZIP: ${(received / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`
+              : `Receiving ZIP: ${(received / 1048576).toFixed(1)} MB`;
+          }
+          return new Blob(chunks, {type: response.headers.get("content-type") || "application/zip"});
+        } catch (error) {
+          if (attempt === maxAttempts) throw error;
+          downloadStatus.textContent = `Network interrupted. Retrying download (${attempt + 1}/${maxAttempts})...`;
+          await wait(attempt * 1500);
+        }
+      }
+      throw new Error("The ZIP download could not be completed.");
+    }
     batchForm.onsubmit = async (event) => {
       event.preventDefault(); const links = splitLinks(batchLinks.value);
       if (!links.length) {
@@ -299,7 +336,33 @@
         if (data.last_completed) status.textContent = `Video ${data.last_completed} completed`;
         if (data.status === "completed") {
           status.textContent = "Batch complete"; result.textContent = data.failed_numbers?.length ? `Completed ${completed} of ${total}. Failed videos: ${data.failed_numbers.join(", ")}.` : `All ${total} videos completed successfully.`; result.className = "mt-3 text-sm text-green-300";
-          if (data.download_url && completed) { download.classList.remove("hidden"); download.onclick = async () => { const zip = await fetch(data.download_url, {headers:{"X-Admin-Password":adminPassword.value}}); if (!zip.ok) throw new Error("The ZIP file is no longer available."); const link = document.createElement("a"); link.href = URL.createObjectURL(await zip.blob()); link.download = `${document.querySelector("#project-name").value || "tiktok-project"}.zip`; link.click(); URL.revokeObjectURL(link.href); }; }
+          if (data.download_url && completed) {
+            download.classList.remove("hidden");
+            download.onclick = async () => {
+              download.disabled = true;
+              downloadSpinner.classList.remove("hidden");
+              downloadLabel.textContent = "Downloading ZIP...";
+              downloadStatus.classList.remove("hidden");
+              downloadStatus.className = "mt-3 text-center font-mono text-xs text-green-300/70";
+              result.textContent = "";
+              try {
+                const archive = await downloadArchive(data.download_url);
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(archive);
+                link.download = `${document.querySelector("#project-name").value || "tiktok-project"}.zip`;
+                link.click();
+                URL.revokeObjectURL(link.href);
+                downloadStatus.textContent = "ZIP download started.";
+              } catch (error) {
+                downloadStatus.textContent = error.message || "The ZIP download failed.";
+                downloadStatus.className = "mt-3 text-center font-mono text-xs text-red-300";
+              } finally {
+                download.disabled = false;
+                downloadSpinner.classList.add("hidden");
+                downloadLabel.textContent = "Download ZIP archive";
+              }
+            };
+          }
           return;
         }
         if (data.status === "failed") throw new Error(data.error || "Batch failed.");

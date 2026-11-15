@@ -17,7 +17,8 @@ Set `ADMIN_PASSWORD` before starting the server to enable the batch administrato
 Open `/admin` to access the separate protected batch page; the public homepage contains no batch controls.
 Batch links are unlimited and may be separated by commas, spaces, tabs, or new lines. Each item gets five
 initial attempts, then failed items get three additional attempts. The batch pauses for three seconds
-after every four successful downloads. Successful files are
+after every four successful downloads. The generated ZIP archive is retained for one hour so a
+failed or interrupted transfer can be retried. Successful files are
 named with the project name and original input number.
 
 ## Local setup
