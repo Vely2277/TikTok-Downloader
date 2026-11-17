@@ -1,7 +1,13 @@
 from fastapi.testclient import TestClient
 
 import main
-from main import BatchRequest, app, closest_resolution, parse_batch_urls
+from main import (
+    BatchRequest,
+    app,
+    closest_resolution,
+    parse_batch_urls,
+    write_batch_reports,
+)
 
 client = TestClient(app)
 
@@ -71,3 +77,31 @@ def test_batch_archive_download_returns_zip(monkeypatch, tmp_path) -> None:
         assert response.content == b"zip-content"
     finally:
         main.batch_jobs.pop("test-job", None)
+
+
+def test_batch_ranking_reports_are_created(tmp_path) -> None:
+    first = tmp_path / "Project 01.mp4"
+    second = tmp_path / "Project 02.mp4"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+
+    ranking = write_batch_reports(
+        tmp_path,
+        "Project",
+        completed={1, 2},
+        files_by_number={1: first, 2: second},
+        urls=[
+            "https://www.tiktok.com/@creator/video/1",
+            "https://www.tiktok.com/@creator/video/2",
+        ],
+        metadata_by_number={
+            1: {"title": "First", "view_count": 100, "like_count": 30},
+            2: {"title": "Second", "view_count": 250, "like_count": 80},
+        },
+        failures={},
+    )
+
+    assert ranking["highest_views"]["filename"] == "Project 02.mp4"
+    assert ranking["highest_likes"]["filename"] == "Project 02.mp4"
+    assert (tmp_path / "Project - ranking.csv").is_file()
+    assert (tmp_path / "Project - ranking.txt").is_file()

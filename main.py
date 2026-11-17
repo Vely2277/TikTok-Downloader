@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import csv
 import logging
 import os
 import re
@@ -312,6 +313,130 @@ def safe_project_name(value: str) -> str:
     return cleaned[:80] or "TikTok project"
 
 
+def write_batch_reports(
+    work_dir: Path,
+    project_name: str,
+    completed: set[int],
+    files_by_number: dict[int, Path],
+    urls: list[str],
+    metadata_by_number: dict[int, dict[str, Any]],
+    failures: dict[int, str],
+) -> dict[str, Any]:
+    records: list[dict[str, Any]] = []
+    for number in range(1, len(urls) + 1):
+        metadata = metadata_by_number.get(number, {})
+        views = metadata.get("view_count")
+        likes = metadata.get("like_count")
+        records.append(
+            {
+                "number": number,
+                "filename": files_by_number[number].name if number in files_by_number else "",
+                "views": int(views) if isinstance(views, (int, float)) else None,
+                "likes": int(likes) if isinstance(likes, (int, float)) else None,
+                "title": metadata.get("title") or metadata.get("description") or "",
+                "url": urls[number - 1],
+                "status": "downloaded" if number in completed else "failed",
+                "error": failures.get(number, ""),
+            }
+        )
+
+    downloaded = [record for record in records if record["status"] == "downloaded"]
+    views_ranking = sorted(
+        downloaded,
+        key=lambda record: (
+            record["views"] is None,
+            -(record["views"] if record["views"] is not None else 0),
+            record["number"],
+        ),
+    )
+    likes_ranking = sorted(
+        downloaded,
+        key=lambda record: (
+            record["likes"] is None,
+            -(record["likes"] if record["likes"] is not None else 0),
+            record["number"],
+        ),
+    )
+    view_rank = {record["number"]: rank for rank, record in enumerate(views_ranking, start=1)}
+    like_rank = {record["number"]: rank for rank, record in enumerate(likes_ranking, start=1)}
+
+    csv_path = work_dir / f"{project_name} - ranking.csv"
+    fieldnames = [
+        "view_rank", "like_rank", "number", "filename", "views", "likes",
+        "title", "url", "status", "error",
+    ]
+    with csv_path.open("w", newline="", encoding="utf-8-sig") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
+        writer.writeheader()
+        csv_records = list(views_ranking)
+        csv_records.extend(record for record in records if record["status"] == "failed")
+        for record in csv_records:
+            writer.writerow(
+                {
+                    "view_rank": view_rank.get(record["number"], ""),
+                    "like_rank": like_rank.get(record["number"], ""),
+                    "number": record["number"],
+                    "filename": record["filename"],
+                    "views": record["views"] if record["views"] is not None else "Unavailable",
+                    "likes": record["likes"] if record["likes"] is not None else "Unavailable",
+                    "title": record["title"],
+                    "url": record["url"],
+                    "status": record["status"],
+                    "error": record["error"],
+                }
+            )
+
+    txt_path = work_dir / f"{project_name} - ranking.txt"
+    lines = [
+        f"Batch ranking: {project_name}",
+        "=" * (15 + len(project_name)),
+        "",
+        "RANKED BY HIGHEST VIEWS",
+    ]
+    for rank, record in enumerate(views_ranking, start=1):
+        views = f"{record['views']:,}" if record["views"] is not None else "Unavailable"
+        lines.append(f"{rank}. {record['filename']} — {views} views")
+    lines.extend(["", "RANKED BY HIGHEST LIKES"])
+    for rank, record in enumerate(likes_ranking, start=1):
+        likes = f"{record['likes']:,}" if record["likes"] is not None else "Unavailable"
+        lines.append(f"{rank}. {record['filename']} — {likes} likes")
+    if failures:
+        lines.extend(["", "FAILED DOWNLOADS"])
+        for number in sorted(failures):
+            lines.append(f"{number}. {urls[number - 1]} — {failures[number]}")
+    txt_path.write_text("\n".join(lines), encoding="utf-8")
+
+    def formatted(record: dict[str, Any], rank: int) -> dict[str, Any]:
+        return {
+            "rank": rank,
+            "number": record["number"],
+            "filename": record["filename"],
+            "views": record["views"],
+            "likes": record["likes"],
+            "title": record["title"],
+            "url": record["url"],
+        }
+
+    return {
+        "highest_views": formatted(
+            views_ranking[0], 1
+        ) if views_ranking and views_ranking[0]["views"] is not None else None,
+        "highest_likes": formatted(
+            likes_ranking[0], 1
+        ) if likes_ranking and likes_ranking[0]["likes"] is not None else None,
+        "views_ranking": [
+            {"rank": rank, "number": record["number"], "filename": record["filename"], "views": record["views"]}
+            for rank, record in enumerate(views_ranking, start=1)
+        ],
+        "likes_ranking": [
+            {"rank": rank, "number": record["number"], "filename": record["filename"], "likes": record["likes"]}
+            for rank, record in enumerate(likes_ranking, start=1)
+        ],
+        "csv_file": csv_path.name,
+        "txt_file": txt_path.name,
+    }
+
+
 def update_batch(job_id: str, **changes: Any) -> None:
     with batch_jobs_lock:
         batch_jobs[job_id].update(changes)
@@ -328,6 +453,8 @@ def run_batch(
     work_dir.mkdir(parents=True, exist_ok=True)
     completed: set[int] = set()
     failures: dict[int, str] = {}
+    files_by_number: dict[int, Path] = {}
+    metadata_by_number: dict[int, dict[str, Any]] = {}
 
     def download_one(number: int, url: str, attempts: int, phase: str) -> bool:
         for attempt in range(1, attempts + 1):
@@ -342,6 +469,16 @@ def run_batch(
                 final_path = work_dir / f"{project_name} {number:02d}{path.suffix.lower()}"
                 path.replace(final_path)
                 completed.add(number)
+                files_by_number[number] = final_path
+                try:
+                    metadata_by_number[number] = extract_info(url)
+                except Exception as metadata_exc:
+                    logger.warning(
+                        "Could not collect ranking metadata for batch video %s: %s",
+                        number,
+                        metadata_exc,
+                    )
+                    metadata_by_number[number] = {}
                 failures.pop(number, None)
                 update_batch(
                     job_id,
@@ -377,6 +514,15 @@ def run_batch(
         for number in first_failures:
             download_one(number, urls[number - 1], 3, "retry")
 
+        ranking = write_batch_reports(
+            work_dir,
+            project_name,
+            completed,
+            files_by_number,
+            urls,
+            metadata_by_number,
+            failures,
+        )
         successful_files = sorted(work_dir.glob("*"), key=lambda path: path.name)
         archive_base = TEMP_DIR / f"{project_name}-{job_id}"
         archive_path = Path(shutil.make_archive(str(archive_base), "zip", work_dir))
@@ -384,6 +530,7 @@ def run_batch(
             job_id,
             status="completed",
             completed_count=len(completed),
+            ranking=ranking,
             failed_numbers=sorted(failures),
             failed_details=[
                 {"number": number, "error": failures[number]} for number in sorted(failures)

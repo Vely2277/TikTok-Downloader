@@ -335,7 +335,18 @@
         if (data.current) current.textContent = `Video ${data.current.number} of ${total} — ${data.current.phase === "retry" ? "retrying" : "downloading"} (attempt ${data.current.attempt})`;
         if (data.last_completed) status.textContent = `Video ${data.last_completed} completed`;
         if (data.status === "completed") {
-          status.textContent = "Batch complete"; result.textContent = data.failed_numbers?.length ? `Completed ${completed} of ${total}. Failed videos: ${data.failed_numbers.join(", ")}.` : `All ${total} videos completed successfully.`; result.className = "mt-3 text-sm text-green-300";
+          status.textContent = "Batch complete";
+          const summary = data.failed_numbers?.length
+            ? `Completed ${completed} of ${total}. Failed videos: ${data.failed_numbers.join(", ")}.`
+            : `All ${total} videos completed successfully.`;
+          const highestViews = data.ranking?.highest_views;
+          const highestLikes = data.ranking?.highest_likes;
+          const rankingSummary = [
+            highestViews ? `Highest views: ${highestViews.filename} — ${highestViews.views?.toLocaleString() || "Unavailable"} views` : "",
+            highestLikes ? `Highest likes: ${highestLikes.filename} — ${highestLikes.likes?.toLocaleString() || "Unavailable"} likes` : "",
+          ].filter(Boolean).join("\n");
+          result.textContent = [summary, rankingSummary].filter(Boolean).join("\n");
+          result.className = "mt-3 whitespace-pre-line text-sm text-green-300";
           if (data.download_url && completed) {
             download.classList.remove("hidden");
             download.onclick = async () => {
