@@ -345,7 +345,10 @@
             highestViews ? `Highest views: ${highestViews.filename} — ${highestViews.views?.toLocaleString() || "Unavailable"} views` : "",
             highestLikes ? `Highest likes: ${highestLikes.filename} — ${highestLikes.likes?.toLocaleString() || "Unavailable"} likes` : "",
           ].filter(Boolean).join("\n");
-          result.textContent = [summary, rankingSummary].filter(Boolean).join("\n");
+          const failureDetails = (data.failed_details || [])
+            .map((failure) => `Video ${failure.number}: ${String(failure.error || "Unknown error").slice(0, 300)}`)
+            .join("\n");
+          result.textContent = [summary, rankingSummary, failureDetails].filter(Boolean).join("\n");
           result.className = "mt-3 whitespace-pre-line text-sm text-green-300";
           if (data.download_url && completed) {
             download.classList.remove("hidden");
