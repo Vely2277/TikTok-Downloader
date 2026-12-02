@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 import uuid
@@ -177,6 +178,85 @@ def metadata_payload(info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def media_stream_types(path: Path) -> set[str]:
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise RuntimeError("FFprobe is required to validate downloaded MP4 audio.")
+    try:
+        result = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"Could not inspect downloaded media: {exc}") from exc
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+
+def normalize_mp4_audio(path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to make downloaded MP4 audio compatible.")
+    before = media_stream_types(path)
+    if "video" not in before:
+        raise RuntimeError("The downloaded MP4 does not contain a video stream.")
+    if "audio" not in before:
+        raise RuntimeError("The downloaded MP4 does not contain an audio stream.")
+
+    normalized_path = path.with_name(f"{path.stem}.normalized.mp4")
+    try:
+        subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-i",
+                str(path),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0",
+                "-map_metadata",
+                "0",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
+                "-f",
+                "mp4",
+                str(normalized_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        after = media_stream_types(normalized_path)
+        if not {"video", "audio"}.issubset(after):
+            raise RuntimeError("The finalized MP4 is missing its video or audio stream.")
+        normalized_path.replace(path)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"Could not finalize MP4 audio: {exc}") from exc
+    finally:
+        normalized_path.unlink(missing_ok=True)
+
+
 def download_media(
     url: str,
     media_format: Literal["mp4", "mp3"],
@@ -187,21 +267,18 @@ def download_media(
     output_dir.mkdir(parents=True, exist_ok=True)
     output_template = str(output_dir / f"{job_id}.%(ext)s")
     options = base_ydl_options()
-    format_selector = (
-        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/"
-        "bestvideo+bestaudio/best[ext=mp4]/best"
-        if media_format == "mp4"
-        else "bestaudio/best"
-    )
+    format_selectors = ["bestaudio/best"] if media_format == "mp3" else [
+        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio",
+        "best[ext=mp4]/best",
+    ]
     if media_format == "mp4" and requested_resolution is not None:
         selected_resolution = closest_resolution(extract_info(url), requested_resolution)
-        format_selector = (
+        format_selectors = [
             f"bestvideo[height={selected_resolution}][ext=mp4]+bestaudio[ext=m4a]/"
-            f"bestvideo[height={selected_resolution}]+bestaudio/"
+            f"bestvideo[height={selected_resolution}]+bestaudio",
             f"best[height={selected_resolution}][ext=mp4]/"
-            f"best[height={selected_resolution}]/"
-            f"{format_selector}"
-        )
+            f"best[height={selected_resolution}]/best[ext=mp4]/best",
+        ]
         logger.info(
             "Requested %sp; using closest available %sp.",
             requested_resolution,
@@ -210,7 +287,6 @@ def download_media(
     options.update(
         {
             "outtmpl": output_template,
-            "format": format_selector,
         }
     )
     if media_format == "mp4":
@@ -219,37 +295,58 @@ def download_media(
         options["postprocessors"] = [
             {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}
         ]
-    try:
-        try:
-            with yt_dlp.YoutubeDL(options) as ydl:
-                ydl.download([url])
-        except Exception:
-            if "impersonate" not in options:
-                raise
-            logger.info("Impersonated request failed; retrying without impersonation.")
-            options.pop("impersonate")
-            with yt_dlp.YoutubeDL(options) as ydl:
-                ydl.download([url])
-    except Exception:
+    last_error: Exception | None = None
+    selected: Path | None = None
+    for format_selector in format_selectors:
         for path in output_dir.glob(f"{job_id}*"):
             path.unlink(missing_ok=True)
-        raise
+        options["format"] = format_selector
+        try:
+            try:
+                with yt_dlp.YoutubeDL(options) as ydl:
+                    ydl.download([url])
+            except Exception:
+                if "impersonate" not in options:
+                    raise
+                logger.info("Impersonated request failed; retrying without impersonation.")
+                options.pop("impersonate")
+                with yt_dlp.YoutubeDL(options) as ydl:
+                    ydl.download([url])
 
-    candidates = [
-        path
-        for path in output_dir.glob(f"{job_id}*")
-        if path.is_file() and not path.name.endswith((".part", ".ytdl"))
-    ]
-    preferred_extension = ".mp3" if media_format == "mp3" else ".mp4"
-    preferred = [path for path in candidates if path.suffix.lower() == preferred_extension]
-    if not preferred:
-        for path in candidates:
+            candidates = [
+                path
+                for path in output_dir.glob(f"{job_id}*")
+                if path.is_file() and not path.name.endswith((".part", ".ytdl"))
+            ]
+            preferred_extension = ".mp3" if media_format == "mp3" else ".mp4"
+            preferred = [
+                path for path in candidates if path.suffix.lower() == preferred_extension
+            ]
+            if not preferred:
+                raise RuntimeError("yt-dlp did not produce the requested media file.")
+
+            selected = preferred[0]
+            if media_format == "mp4":
+                streams = media_stream_types(selected)
+                if not {"video", "audio"}.issubset(streams):
+                    raise RuntimeError(
+                        "The selected MP4 is missing its video or audio stream; trying a fallback format."
+                    )
+                normalize_mp4_audio(selected)
+            for path in candidates:
+                if path != selected:
+                    path.unlink(missing_ok=True)
+            break
+        except Exception as exc:
+            last_error = exc
+            selected = None
+            logger.warning("Download format attempt failed: %s", exc)
+    if selected is None:
+        for path in output_dir.glob(f"{job_id}*"):
             path.unlink(missing_ok=True)
-        raise RuntimeError("yt-dlp did not produce the requested media file.")
-    selected = preferred[0]
-    for path in candidates:
-        if path != selected:
-            path.unlink(missing_ok=True)
+        if last_error:
+            raise RuntimeError(f"Could not create a valid {media_format.upper()} download: {last_error}") from last_error
+        raise RuntimeError(f"Could not create a valid {media_format.upper()} download.")
     return selected
 
 

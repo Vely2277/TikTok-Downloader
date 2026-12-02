@@ -1,6 +1,9 @@
 # TikTok Downloader
 
 Local-first FastAPI application for downloading publicly available TikTok videos as MP4 or extracting MP3 audio with `yt-dlp` and FFmpeg.
+MP4 downloads are checked for both video and audio streams, then audio is normalized to AAC
+while the video stream is copied without re-encoding. FFprobe verifies the final file before it
+is sent to the browser or added to a batch archive.
 
 ## API
 

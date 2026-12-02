@@ -1,3 +1,6 @@
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 import main
@@ -105,3 +108,41 @@ def test_batch_ranking_reports_are_created(tmp_path) -> None:
     assert ranking["highest_likes"]["filename"] == "Project 02.mp4"
     assert (tmp_path / "Project - ranking.csv").is_file()
     assert (tmp_path / "Project - ranking.txt").is_file()
+
+
+def test_mp4_audio_is_normalized_to_aac_without_reencoding_video(monkeypatch, tmp_path) -> None:
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"original")
+    ffmpeg_args = []
+
+    def fake_run(args, **kwargs):
+        if args[0] == "ffmpeg":
+            ffmpeg_args.extend(args)
+            Path(args[-1]).write_bytes(b"normalized")
+        return main.subprocess.CompletedProcess(args, 0, stdout="video\naudio\n", stderr="")
+
+    monkeypatch.setattr(main.shutil, "which", lambda executable: executable)
+    monkeypatch.setattr(main.subprocess, "run", fake_run)
+
+    main.normalize_mp4_audio(media)
+
+    assert media.read_bytes() == b"normalized"
+    assert "-c:v" in ffmpeg_args and ffmpeg_args[ffmpeg_args.index("-c:v") + 1] == "copy"
+    assert "-c:a" in ffmpeg_args and ffmpeg_args[ffmpeg_args.index("-c:a") + 1] == "aac"
+    assert "+faststart" in ffmpeg_args
+
+
+def test_mp4_without_audio_is_rejected(monkeypatch, tmp_path) -> None:
+    media = tmp_path / "silent.mp4"
+    media.write_bytes(b"video-only")
+    monkeypatch.setattr(main.shutil, "which", lambda executable: executable)
+    monkeypatch.setattr(
+        main.subprocess,
+        "run",
+        lambda args, **kwargs: main.subprocess.CompletedProcess(
+            args, 0, stdout="video\n", stderr=""
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="does not contain an audio stream"):
+        main.normalize_mp4_audio(media)
