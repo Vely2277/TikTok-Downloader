@@ -119,7 +119,16 @@ def test_mp4_audio_is_normalized_to_aac_without_reencoding_video(monkeypatch, tm
         if args[0] == "ffmpeg":
             ffmpeg_args.extend(args)
             Path(args[-1]).write_bytes(b"normalized")
-        return main.subprocess.CompletedProcess(args, 0, stdout="video\naudio\n", stderr="")
+        codec = "aac" if args[0] == "ffprobe" and ".normalized." in args[-1] else "opus"
+        return main.subprocess.CompletedProcess(
+            args,
+            0,
+            stdout=(
+                '{"streams":[{"codec_type":"video","codec_name":"h264"},'
+                f'{{"codec_type":"audio","codec_name":"{codec}"}}]}}'
+            ),
+            stderr="",
+        )
 
     monkeypatch.setattr(main.shutil, "which", lambda executable: executable)
     monkeypatch.setattr(main.subprocess, "run", fake_run)
@@ -140,9 +149,34 @@ def test_mp4_without_audio_is_rejected(monkeypatch, tmp_path) -> None:
         main.subprocess,
         "run",
         lambda args, **kwargs: main.subprocess.CompletedProcess(
-            args, 0, stdout="video\n", stderr=""
+            args,
+            0,
+            stdout='{"streams":[{"codec_type":"video","codec_name":"h264"}]}',
+            stderr="",
         ),
     )
 
     with pytest.raises(RuntimeError, match="does not contain an audio stream"):
         main.normalize_mp4_audio(media)
+
+
+def test_mp4_with_aac_audio_skips_ffmpeg(monkeypatch, tmp_path) -> None:
+    media = tmp_path / "already-aac.mp4"
+    media.write_bytes(b"already-compatible")
+    monkeypatch.setattr(main.shutil, "which", lambda executable: executable)
+
+    def fake_run(args, **kwargs):
+        assert args[0] == "ffprobe"
+        return main.subprocess.CompletedProcess(
+            args,
+            0,
+            stdout='{"streams":[{"codec_type":"video","codec_name":"h264"},'
+            '{"codec_type":"audio","codec_name":"aac"}]}',
+            stderr="",
+        )
+
+    monkeypatch.setattr(main.subprocess, "run", fake_run)
+
+    main.normalize_mp4_audio(media)
+
+    assert media.read_bytes() == b"already-compatible"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import csv
+import json
 import logging
 import os
 import re
@@ -178,7 +179,7 @@ def metadata_payload(info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def media_stream_types(path: Path) -> set[str]:
+def media_streams(path: Path) -> list[dict[str, str]]:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
         raise RuntimeError("FFprobe is required to validate downloaded MP4 audio.")
@@ -189,9 +190,9 @@ def media_stream_types(path: Path) -> set[str]:
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=codec_type",
+                "stream=codec_type,codec_name",
                 "-of",
-                "default=noprint_wrappers=1:nokey=1",
+                "json",
                 str(path),
             ],
             check=True,
@@ -201,18 +202,27 @@ def media_stream_types(path: Path) -> set[str]:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError(f"Could not inspect downloaded media: {exc}") from exc
-    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("FFprobe returned invalid media information.") from exc
+    return data.get("streams", [])
 
 
 def normalize_mp4_audio(path: Path) -> None:
+    streams = media_streams(path)
+    if not any(stream.get("codec_type") == "video" for stream in streams):
+        raise RuntimeError("The downloaded MP4 does not contain a video stream.")
+    audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
+    if not audio_streams:
+        raise RuntimeError("The downloaded MP4 does not contain an audio stream.")
+    if audio_streams[0].get("codec_name") == "aac":
+        logger.info("Downloaded MP4 already has AAC audio; skipping audio conversion.")
+        return
+
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required to make downloaded MP4 audio compatible.")
-    before = media_stream_types(path)
-    if "video" not in before:
-        raise RuntimeError("The downloaded MP4 does not contain a video stream.")
-    if "audio" not in before:
-        raise RuntimeError("The downloaded MP4 does not contain an audio stream.")
 
     normalized_path = path.with_name(f"{path.stem}.normalized.mp4")
     try:
@@ -247,8 +257,11 @@ def normalize_mp4_audio(path: Path) -> None:
             text=True,
             timeout=600,
         )
-        after = media_stream_types(normalized_path)
-        if not {"video", "audio"}.issubset(after):
+        after = media_streams(normalized_path)
+        if not any(stream.get("codec_type") == "video" for stream in after) or not any(
+            stream.get("codec_type") == "audio" and stream.get("codec_name") == "aac"
+            for stream in after
+        ):
             raise RuntimeError("The finalized MP4 is missing its video or audio stream.")
         normalized_path.replace(path)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -327,11 +340,6 @@ def download_media(
 
             selected = preferred[0]
             if media_format == "mp4":
-                streams = media_stream_types(selected)
-                if not {"video", "audio"}.issubset(streams):
-                    raise RuntimeError(
-                        "The selected MP4 is missing its video or audio stream; trying a fallback format."
-                    )
                 normalize_mp4_audio(selected)
             for path in candidates:
                 if path != selected:
